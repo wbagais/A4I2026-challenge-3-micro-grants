@@ -155,9 +155,19 @@ def propose(
         reason = "No applicant's failure exposes another business: a grant protects no one."
     by_id = {a.business_id: a for a in applicants}
     funded = {g.business_id: g for g in grants}
+    if max_grants is not None and len(grants) >= max_grants:
+        stopped = "grant limit reached"
+    elif left < limits.min_usd:
+        stopped = (
+            f"the money left is below the ${limits.min_usd:,.0f} minimum grant"
+            if grants
+            else f"the ${budget_usd:,.0f} budget is below the ${limits.min_usd:,.0f} minimum grant"
+        )
+    else:
+        stopped = "budget used up"
     for r in ranking:
         r["amount_usd"] = funded[r["business_id"]].amount_usd if r["business_id"] in funded else 0
-        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w, len(grants) == max_grants)
+        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w, stopped)
     nodes, edges = _cascade(chosen)
     sens = _sensitivity(applicants, w)
     return Proposal(
@@ -201,7 +211,7 @@ def why_not(best: dict, runner: dict) -> str:
 
 
 def _note(
-    row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[str], w: Weights, at_limit: bool
+    row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[str], w: Weights, stopped: str
 ) -> str:
     """One phrase on why this applicant was or was not funded."""
     if a.business_id in funded:
@@ -212,7 +222,7 @@ def _note(
         return f"exposes too little (reach {row['reach']:.3g} < {MIN_GAIN:g})"
     if score(a, w, covered)["reach"] < MIN_GAIN:
         return "its exposure overlaps businesses the grants already protect"
-    return "grant limit reached" if at_limit else "budget used up"
+    return stopped
 
 
 def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Grant:
@@ -237,7 +247,7 @@ def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Gra
 
 def _runner_up(ranking: list[dict], funded: set[str]) -> RunnerUp | None:
     rest = [r for r in ranking if r["business_id"] not in funded]
-    if not rest or not ranking[0]["score"]:
+    if not funded or not rest or not ranking[0]["score"]:  # no grant: nothing to be runner-up to
         return None
     top, runner = ranking[0], rest[0]
     return RunnerUp(

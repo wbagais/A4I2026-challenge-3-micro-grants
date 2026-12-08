@@ -35,6 +35,8 @@ MEMO = """Write a grant memo for a grant officer from this JSON. Use only facts 
 Use exactly this markdown structure, and no tables:
 
 **<one-line headline: what is funded and the total, e.g. "Fund 2 businesses: $50,000 of $50,000">**
+If grants is empty, the headline is "No grants proposed" plus the note, and leave out the
+"Recommended grants" section and the robustness line: there is no pick to be sure about.
 If previous_version is set, add one line saying what changed from that version and why it was declined.
 
 ## Recommended grants
@@ -48,8 +50,7 @@ If excluded_by_officer is not empty, add one line: "Excluded at your request: <n
 
 ## How sure we are
 - Robust or not (name sensitive_to, in plain words), the note if any, and data_gaps in one line.
-- The grant limits, copied from grant_limits.who_set_them: it says which came from the officer
-  and which are placeholders (not program rules).
+- "Grant limits: " followed by grant_limits.who_set_them, copied exactly.
 - Supply links are estimated from national industry rates, not observed trade.
 - A grant lowers a business's chance of failing; it does not guarantee survival. Jobs saved and
   rent arrears are not measured.

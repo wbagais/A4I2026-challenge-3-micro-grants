@@ -83,3 +83,10 @@ def test_nothing_funded_asks_what_to_change_not_for_a_decision():
     p = propose([BAKERY], budget_usd=5_000)  # below the minimum grant: no one is funded
     text = finish(memo(p), p)
     assert text.endswith(NOTHING_TO_DECIDE) and ASK not in text
+    assert p.runner_up is None and "Robust" not in text
+    assert all(
+        r["note"] == "the $5,000 budget is below the $10,000 minimum grant"
+        for r in p.ranking
+        if r["reach"] >= 0.05
+    )
+    assert verify(text, p) == []  # the note's dollar figures are budget and limit: allowed

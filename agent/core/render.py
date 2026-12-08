@@ -46,11 +46,12 @@ def memo(p: Proposal) -> str:
     if p.excluded:
         lines.append(f"- Excluded at your request: {', '.join(p.excluded)}")
     flips = ", ".join(s.assumption for s in p.sensitivity if s.changes_top)
-    lines.append(
-        f"- Not robust: top pick changes with the {flips} weight"
-        if flips
-        else "- Robust: top pick holds when each weight is halved or doubled"
-    )
+    if p.grants:  # with no grant there is no pick to be sure about
+        lines.append(
+            f"- Not robust: top pick changes with the {flips} weight"
+            if flips
+            else "- Robust: top pick holds when each weight is halved or doubled"
+        )
     lines.append(f"- Grant limits: {p.limits.describe()}")
     if p.data_gaps:
         gaps = "; ".join(_gap(gap, names, len(p.ranking)) for gap, names in p.data_gaps.items())
