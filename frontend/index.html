@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TheBayGrantIQ — Executive Grant Evaluation</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    #cascadeMap { width: 100%; height: 260px; border-radius: 0.5rem; border: 1px solid #e2e8f0; z-index: 1; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
@@ -108,6 +111,15 @@
           <div><span class="text-slate-500">Top Pick:</span> <strong class="text-slate-900">1432606-09-261</strong></div>
           <div><span class="text-slate-500">Risk Reduction:</span> <strong class="text-emerald-700">-24 pp failure prob</strong></div>
           <div><span class="text-slate-500">Remaining Pool:</span> <strong class="text-slate-900">$28,000</strong></div>
+        </div>
+
+        <!-- Interactive Street Cascade Map -->
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-1.5 text-xs">
+            <span class="font-bold text-slate-900">Neighborhood Cascade Map <span id="mapTargetLabel" class="text-emerald-700 font-semibold">(Click any row below to trace its 2-hop impact)</span></span>
+            <span class="text-[11px] text-slate-500">Emerald = Funded · Amber = Downstream Affected</span>
+          </div>
+          <div id="cascadeMap"></div>
         </div>
 
         <!-- Candidate Comparison Table -->
@@ -377,6 +389,37 @@
       `).join("");
     }
 
+    // Initialize Leaflet Map centered on Market/Castro
+    const map = L.map("cascadeMap").setView([37.7625, -122.435], 15);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+    let mapLayer = L.layerGroup().addTo(map);
+
+    window.showBusinessOnMap = async (bizId, bizName) => {
+      el("mapTargetLabel").textContent = "— Tracing 2-hop cascade for: " + bizName;
+      mapLayer.clearLayers();
+      try {
+        const res = await fetch("/api/cascade/" + encodeURIComponent(bizId));
+        const data = await res.json();
+        if (!data.edges || !data.edges.length) return;
+        const s = data.edges[0];
+        const seedPt = [s.seed_lat, s.seed_lon];
+        L.circleMarker(seedPt, { radius: 9, color: "#059669", fillColor: "#10b981", fillOpacity: 0.95 })
+          .bindPopup("<strong>" + s.seed_name + "</strong><br/>Selected Grant")
+          .addTo(mapLayer).openPopup();
+
+        data.edges.forEach((e) => {
+          const tPt = [e.target_lat, e.target_lon];
+          L.polyline([seedPt, tPt], { color: "#10b981", weight: 2, opacity: 0.65, dashArray: "4 4" }).addTo(mapLayer);
+          L.circleMarker(tPt, { radius: 6, color: "#d97706", fillColor: "#f59e0b", fillOpacity: 0.9 })
+            .bindPopup("<strong>" + e.target_name + "</strong><br/>" + (e.target_addr || ""))
+            .addTo(mapLayer);
+        });
+        map.setView(seedPt, 15);
+      } catch (_) {}
+    };
+
     // Fetch live BigQuery candidates on load and render into table
     (async function loadLiveBQ() {
       try {
@@ -390,7 +433,7 @@
           tbody.innerHTML = data.candidates.map((c, idx) => {
             const isTop = idx === 0;
             return `
-              <tr class="${isTop ? 'bg-emerald-50/40 ring-2 ring-inset ring-emerald-500' : 'bg-white hover:bg-slate-50/70'}">
+              <tr onclick="showBusinessOnMap('${c.business_id}', '${c.name.replace(/'/g, "\\'")}')" class="cursor-pointer ${isTop ? 'bg-emerald-50/40 ring-2 ring-inset ring-emerald-500' : 'bg-white hover:bg-slate-50/70'}">
                 <td class="p-3 align-top">
                   <div class="text-[10px] font-extrabold uppercase ${isTop ? 'text-emerald-700' : 'text-slate-500'} mb-1">
                     ${isTop ? 'Recommended for Funding - Top Pick' : 'Evaluated Candidate #' + (idx + 1)}
