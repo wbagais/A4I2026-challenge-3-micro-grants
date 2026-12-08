@@ -1,0 +1,96 @@
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+from google.cloud import bigquery
+import httpx
+
+app = FastAPI()
+PROJECT_ID = "qwiklabs-gcp-00-13605f0650cc"
+DATASET = "a4i_econ"
+AGENT_RUN_URL = "https://micro-grant-agent-520767609050.us-central1.run.app/run"
+
+bq_client = bigquery.Client(project=PROJECT_ID)
+
+
+class ChatReq(BaseModel):
+    message: str
+
+
+@app.get("/")
+def serve_ui():
+    return FileResponse("index.html")
+
+
+@app.get("/api/candidates")
+def get_candidates():
+    sql = f"""
+    WITH supply_cascade AS (
+      SELECT
+        seed_id,
+        COUNT(DISTINCT exposed_id) AS exposed_2hop
+      FROM GRAPH_TABLE (
+        `{PROJECT_ID}.{DATASET}.LocalEconomy`
+        MATCH (seed:Business)-[:Supplies]->{{1,2}}(exposed:Business)
+        WHERE seed.business_id != exposed.business_id
+        COLUMNS (seed.business_id AS seed_id, exposed.business_id AS exposed_id)
+      )
+      GROUP BY seed_id
+    ),
+    sba AS (
+      SELECT
+        business_id,
+        COUNT(*) AS loan_count,
+        ROUND(SUM(gross_approval), 0) AS total_sba,
+        LOGICAL_OR(charged_off) AS has_charge_off
+      FROM `{PROJECT_ID}.{DATASET}.borrowed_from`
+      GROUP BY business_id
+    ),
+    footfall AS (
+      SELECT
+        business_id,
+        ROUND(SUM(worker_share), 1) AS worker_footfall
+      FROM `{PROJECT_ID}.{DATASET}.draws_footfall_from`
+      GROUP BY business_id
+    )
+    SELECT
+      b.business_id,
+      b.name,
+      b.legal_name,
+      b.naics4,
+      b.address,
+      COALESCE(sc.exposed_2hop, 0) AS exposed_2hop,
+      COALESCE(s.loan_count, 0) AS sba_loans,
+      COALESCE(s.total_sba, 0) AS total_sba,
+      COALESCE(s.has_charge_off, FALSE) AS has_charge_off,
+      COALESCE(f.worker_footfall, 0) AS worker_footfall
+    FROM `{PROJECT_ID}.{DATASET}.businesses` b
+    LEFT JOIN supply_cascade sc ON sc.seed_id = b.business_id
+    LEFT JOIN sba s ON s.business_id = b.business_id
+    LEFT JOIN footfall f ON f.business_id = b.business_id
+    WHERE (COALESCE(sc.exposed_2hop, 0) BETWEEN 5 AND 25
+           AND b.naics4 NOT LIKE '51%' AND b.naics4 NOT LIKE '54%')
+       OR COALESCE(s.loan_count, 0) > 0
+    ORDER BY exposed_2hop DESC, total_sba DESC
+    LIMIT 10
+    """
+    rows = [dict(r) for r in bq_client.query(sql).result()]
+    return {"project": PROJECT_ID, "candidates": rows}
+
+
+@app.post("/api/chat")
+async def proxy_chat(req: ChatReq):
+    base = "https://micro-grant-agent-520767609050.us-central1.run.app"
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        # Ensure session exists (ADK requirement)
+        await client.post(
+            f"{base}/apps/agent/users/officer-1/sessions/session-1",
+            json={},
+        )
+        payload = {
+            "appName": "agent",
+            "userId": "officer-1",
+            "sessionId": "session-1",
+            "newMessage": {"role": "user", "parts": [{"text": req.message}]},
+        }
+        r = await client.post(f"{base}/run", json=payload)
+        return JSONResponse(status_code=r.status_code, content=r.json())

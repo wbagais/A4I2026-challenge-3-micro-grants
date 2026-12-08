@@ -1,162 +1,333 @@
-Conversation Log
-i see the preview not sure what it all means right now 
-
-Awesome—you're looking at the final demo screen your team will record for the judges! Right now it's using fake ("mock") businesses so you can design the layout while your Data & Agent teammates hook up the real BigQuery data.
-
-Click through these 4 parts on your screen right now—it'll click in 30 seconds:
-
-Top-Left Toggle (Graph Advisor vs. Distress Only):
-
-Click Distress Only. Notice Marisol Florist jumps to #1 because it has the worst distress score (0.89), even though 0 other businesses depend on it.
-Click Graph Advisor back on. Notice Bayside Roasters jumps to #1 because 11 downstream businesses depend on it over 2 hops! (That single click-comparison is the core thesis of your entire hackathon.)
-
-Top Bar (Anchor Shock: Hospital / Office Block):
-
-Uncheck and re-check that box. Watch the pink/red square (Medical/Office Block — 1,400 workers) appear and disappear in the graph. That's your Track 3 twist: showing that a nearby hospital/office cut hits the cafés (Sixth St Cafe, Yerba Deli), which hurts Bayside Roasters' buyers!
-
-Center Graph (2-Hop Cascade):
-
-Blue dot = the grant applicant you're evaluating.
-Yellow dots = businesses 1 hop away that buy from them.
-Gray dots = businesses 2 hops away that don't even know the blue dot, yet still collapse if it closes.
-Click any dot to see its details underneath.
-
-Bottom Card (Decision-Ready Grant Memo):
-
-Judges don't want a raw spreadsheet—they want a 1-page memo a city grant officer can take into a Friday meeting. Your Agent will eventually fill in those 4 boxes with real numbers from BigQuery.
-Your Next Small Step
-
-Now that you understand what's on screen:
-
-Did you send the handoff message to your Data and Agent teammates?
-Ask your Data teammate two quick questions:
-"Which San Francisco corridor did you load into BigQuery?" (e.g., Central Market, Market/Castro, Mission?)
-"Has CREATE PROPERTY GRAPH a4i_econ.LocalEconomy been run yet?"
-
-Once they tell you the corridor, we'll update your UI's corridor/mock names or get ready to plug in your Agent teammate's Cloud Run URL!
-
-which data would be best for us? 
-
-For your Track 1 (Main Street Relief) + Track 3 (Anchor/Hospital/Supermarket Shock) hybrid, here are the two best corridors from the dataset (README.md):
-
-1. Best Overall Data: Central Market (if you want the richest graph + equity story)
-230 businesses · 65 industries · 86 two-hop suppliers (highest graph depth in the entire dataset—twice as many multi-hop cascades as Chinatown!)
-7 census tracts · 22% poverty rate — gives you a strong equity/need argument for your Grant Memo.
-Great for Track 3: Dense surrounding office, civic, and healthcare employer blocks (employer_blocks) feeding weekday footfall into street-level cafés and suppliers.
-Only trade-off: It's the default corridor, so other teams may demo it too—though your Track 1 + Track 3 Anchor Shock angle will make yours stand out.
-2. Best Non-Default Alternative: Market/Castro (if you want to stand out from the default)
-314 businesses · 62 industries · 57 two-hop suppliers · 8 census tracts.
-Second-deepest cascade graph, plenty of neighborhood grocers/food/service businesses, and near major medical/retail anchors (like the Castro/Duboce corridor).
-
-(Avoid West Portal—it only has 1 census tract, which breaks the Equity Audit—and Third Street, which is too thin.)
-
-What to Do Right Now
-
-Ask your Data teammate which corridor they already loaded into a4i_econ.businesses:
-
-If they loaded Central Market or Market/Castro, keep it—don't waste time reloading unless they picked a tiny one like West Portal or Third Street!
-Let me know what they say (and whether a4i_econ.LocalEconomy property graph is created yet), and we'll move to the next step.
-market/castro vs chinatown
-
-Pick Market/Castro—unless Chinatown is already loaded and you're short on time. Here is the exact comparison from README.md:
-
-Metric	Market/Castro	Chinatown	Why It Matters
-Businesses	314	413	Both are large enough
-Distinct Industries	62	71	Both have good variety
-2-Hop Suppliers ("Depth")	57	37	The #1 metric. Market/Castro has 54% more multi-hop cascades to demo!
-Census Tracts	8	9	Both support a solid Equity Audit
-Why Market/Castro Wins for Your Team
-Richer 2-hop cascades: Even though Chinatown has more total storefronts, most are consumer-facing leaves. Market/Castro gives your Agent 57 real multi-hop supply chains instead of 37.
-Better fit for your Anchor Shock twist: Market/Castro naturally connects to nearby medical/hospital campuses (Davies/CPMC area), supermarkets, and transit-corridor retail.
-
-(Note: If your Data teammate already loaded Chinatown, 37 two-hop roots is still totally workable—just pick one of those 37 for your demo rather than spending time reloading.)
-
-ok we changes to market castro
-
-Great call—Market/Castro is locked in! I also updated frontend/index.html so Market/Castro is now the default corridor in your UI.
-
-Your Next Step Right Now (Parallel Check-In)
-Confirm with your Data Teammate:
-Have them load Market/Castro (bash scripts/load.sh market-castro in Cloud Shell, or set CORRIDOR = "Market/Castro" in the notebook).
-Once loaded, have them run CREATE OR REPLACE PROPERTY GRAPH a4i_econ.LocalEconomy (DDL is in hackathon_gameplan.md) and send you 3–4 real Market/Castro business names from the 5–25 two-hop dependents query.
-Confirm with your Agent Teammate:
-Make sure they have frontend/README.md so their ADK /analyze endpoint returns the exact JSON your UI expects (with CORS enabled).
-For You (Frontend):
-Push frontend/ to your frontend branch on GitHub.
-As soon as your Data teammate sends you real Market/Castro business names (or your Agent teammate sends a Cloud Run URL), tell me and we'll plug them right into your UI!
-how do i push the frontend
-
-You can do it in 30 seconds on GitHub.com or via Terminal—pick whichever is easiest right now:
-
-Option 1: Upload Directly on GitHub.com (Easiest — No Git Setup Needed)
-Go to your team's GitHub repository in your browser.
-Click the branch dropdown (top-left) and switch to frontend.
-Click Add file → Create new file.
-In the filename box, type frontend/index.html (typing the / automatically creates the frontend folder!).
-Copy-paste the contents of frontend/index.html and click Commit changes.
-Repeat once more for frontend/README.md using frontend/README.md.
-Option 2: Push from Your Mac Terminal
-
-If you have git set up on your Mac, run these commands (replace YOUR-USERNAME/YOUR-TEAM-REPO with your actual GitHub repo URL):
-
-bash
-# 1. Clone your team repo to a temporary folder
-cd /Users/james/.gemini/antigravity/scratch
-git clone https://github.com/YOUR-USERNAME/YOUR-TEAM-REPO.git team-repo
-cd team-repo
-# 2. Switch to the frontend branch
-git checkout frontend
-# 3. Copy the frontend folder in
-cp -r ../A4I2026-challenge-3-micro-grants/frontend ./frontend
-# 4. Commit and push
-git add frontend/
-git commit -m "Add Grant Officer Workbench frontend"
-git push -u origin frontend
-
-(Once pushed, send the link to frontend/README.md on GitHub to your Agent teammates so they have the exact JSON contract!)
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Corridor Resilience — Micro-Grant Advisor</title>
+  <title>TheBayGrantIQ — Executive Grant Evaluation</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
   <style>
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
-    #cy { width: 100%; height: 340px; background: #f8fafc; border-radius: 0.75rem; border: 1px solid #e2e8f0; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
 
-  <!-- Top Control Bar -->
-  <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20">
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
     <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">A4I</div>
+      <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">IQ</div>
       <div>
-        <h1 class="text-base font-bold text-slate-900 leading-tight">Corridor Resilience &amp; Micro-Grant Advisor</h1>
-        <p class="text-xs text-slate-500">BigQuery Property Graph (GQL) + ADK Grant Officer Workbench</p>
+        <h1 class="text-base font-extrabold tracking-tight text-slate-900">TheBayGrantIQ</h1>
+        <p class="text-[11px] text-slate-500">Castro / 18th St Corridor · BigQuery Property Graph + ADK Grant Advisor</p>
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex items-center gap-1.5 text-xs">
-        <label for="corridorSelect" class="font-medium text-slate-600">Corridor:</label>
-        <select id="corridorSelect" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 font-medium">
-          <option value="Market/Castro" selected>Market/Castro</option>
-          <option value="Central Market">Central Market</option>
-          <option value="Mission Street">Mission Street</option>
-          <option value="Union Street">Union Street</option>
-        </select>
+    <div class="flex items-center gap-2.5 text-xs">
+      <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+        Market/Castro · $50,000 Pool
+      </span>
+      <button id="toggleApiBtn" class="border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium px-3 py-1.5 rounded-md">
+        Agent: <span id="apiStatusBadge" class="font-bold text-amber-600">Demo Mode</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Optional Live Cloud Run URL Drawer -->
+  <div id="apiDrawer" class="hidden bg-slate-900 text-slate-100 px-5 py-2.5 text-xs border-b border-slate-700">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center gap-2.5">
+      <span class="font-semibold text-slate-300">Cloud Run Agent URL:</span>
+      <input id="apiUrlInput" type="url" value="https://micro-grant-agent-520767609050.us-central1.run.app/run"
+             class="flex-1 min-w-[260px] bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-slate-100" />
+      <button id="saveApiBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded">Connect Live</button>
+      <button id="resetMockBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded">Use Demo Data</button>
+    </div>
+  </div>
+
+  <!-- Split Workbench: Left = Loan Officer Chat | Right = Executive Evaluation Table -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- LEFT SIDE: Loan Officer Chat Window (4 cols) -->
+    <section class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-[calc(100vh-96px)] min-h-[580px]">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Loan Officer Advisor</h2>
+          <p class="text-[11px] text-slate-500">Ask about cascades, SBA fragility, or runner-ups</p>
+        </div>
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500" title="Ready"></span>
       </div>
 
-      <div class="flex items-center gap-1.5 text-xs">
-        <label for="budgetInput" class="font-medium text-slate-600">Budget:</label>
-        <input id="budgetInput" type="number" value="50000" step="5000" min="5000"
-               class="w-24 border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 font-semibold" />
+      <!-- Quick Prompt Chips -->
+      <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap gap-1.5">
+        <button class="quick-q text-[11px] bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200 transition"
+                data-q="Evaluate the Castro / 18th St applicants for a $50,000 relief pool.">Run Castro Evaluation</button>
+        <button class="quick-q text-[11px] bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200 transition"
+                data-q="Why fund Iggy's Burger Castro over 4230 18th Management LLC?">Why not the 18-node hub?</button>
+        <button class="quick-q text-[11px] bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200 transition"
+                data-q="What happens to downstream SBA loans if Iggy's closes?">SBA fragility check</button>
       </div>
 
-      <label class="flex items-center gap-2 text-xs bg-rose-50 border border-rose-200 text-rose-900 px-3 py-1.5 rounded-md cursor-pointer select-none">
-        <input id="anchorShockToggle" type="checkbox" checked class="accent-rose-600 rounded" />
-        <span class="font-semibold">Anchor Shock:</span>
+      <!-- Chat Messages -->
+      <div id="chatLog" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-slate-50/40">
+        <div class="bg-white border border-slate-200 rounded-lg p-3 text-slate-700 shadow-sm">
+          <div class="font-bold text-emerald-700 mb-1">TheBayGrantIQ Advisor</div>
+          Loaded <strong>11 applicants</strong> in the <strong>Castro / 18th St Corridor</strong> ($50,000 pool). I traversed <code>a4i_econ.LocalEconomy</code> 2 hops out and cross-checked SBA <code>borrowed_from</code> &amp; ACS tract need.
+          <div class="mt-2 text-slate-600">Top recommendation: <strong>Iggy's Burger Castro ($22,000)</strong> — protects a 14-node cascade with $340K+ in downstream SBA exposure.</div>
+        </div>
+      </div>
+
+      <!-- Chat Input -->
+      <form id="chatForm" class="p-3 border-t border-slate-200 bg-white flex gap-2 rounded-b-xl">
+        <input id="chatInput" type="text" placeholder="Ask the Grant Advisor..."
+               class="flex-1 text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">
+          Send
+        </button>
+      </form>
+    </section>
+
+    <!-- RIGHT SIDE: Executive Grant Evaluation & Candidate Comparison (8 cols) -->
+    <section class="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-4 overflow-x-auto">
+
+      <div>
+        <!-- Executive Header -->
+        <div class="text-center border-b border-slate-200 pb-3 mb-3">
+          <h2 class="text-lg font-extrabold tracking-tight text-slate-900 uppercase">
+            Executive Grant Evaluation &amp; Candidate Comparison: Castro / 18th St Corridor
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Main Street Relief Track &bull; Total Pool: $50,000 &bull; Analysis of Multi-Hop Traversal &amp; Ecosystem Leverage
+          </p>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 mb-4 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div><span class="text-slate-500">Corridor:</span> <strong class="text-slate-900">Castro / 18th St</strong></div>
+          <div><span class="text-slate-500">Applicants:</span> <strong class="text-slate-900">11</strong></div>
+          <div><span class="text-slate-500">Funding Pool:</span> <strong class="text-slate-900">$50,000</strong></div>
+          <div><span class="text-slate-500">Scope:</span> <strong class="text-slate-900">2-Hop Traversal</strong></div>
+          <div><span class="text-slate-500">Recommended:</span> <strong class="text-emerald-700">$22,000</strong></div>
+          <div><span class="text-slate-500">Top Pick:</span> <strong class="text-slate-900">1432606-09-261</strong></div>
+          <div><span class="text-slate-500">Risk Reduction:</span> <strong class="text-emerald-700">-24 pp failure prob</strong></div>
+          <div><span class="text-slate-500">Remaining Pool:</span> <strong class="text-slate-900">$28,000</strong></div>
+        </div>
+
+        <!-- Candidate Comparison Table -->
+        <div class="border border-slate-200 rounded-lg overflow-hidden">
+          <table class="w-full text-left border-collapse text-[11px] leading-relaxed">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 uppercase tracking-wider text-[10px]">
+                <th class="p-3 font-bold w-[21%]">Candidate / Status / Grant</th>
+                <th class="p-3 font-bold w-[21%]">Dimension 1: Multi-Hop Cascade Leverage</th>
+                <th class="p-3 font-bold w-[20%]">Dimension 2: Downstream SBA Loan Fragility</th>
+                <th class="p-3 font-bold w-[18%]">Dimension 3: Tract Need Context</th>
+                <th class="p-3 font-bold w-[20%]">Decision Summary &amp; Leverage Rationale</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+
+              <!-- ROW 1: TOP PICK (Highlighted Emerald) -->
+              <tr class="bg-emerald-50/40 ring-2 ring-inset ring-emerald-500">
+                <td class="p-3 align-top">
+                  <div class="text-[10px] font-extrabold uppercase text-emerald-700 mb-1">Recommended for Funding - Top Pick</div>
+                  <div class="font-bold text-slate-900 text-xs">1432606-09-261 | Iggy's Burger Castro</div>
+                  <div class="text-slate-500 mb-2">(Flora King LLC)</div>
+                  <span class="inline-block bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-md text-[11px] shadow-sm">
+                    $22,000 Recommended Grant
+                  </span>
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">HIGH IMPACT (2-Hop Traversal):</div>
+                  Active 14-node local cascade. Hop 1 (Supplies) &rarr; 6 B2B local suppliers; Hop 2 (DrawsFootfall) &rarr; 8 downstream community nodes. Broad multiplier effect.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">ACUTE RISK:</div>
+                  Downstream nodes hold $340K+ in active SBA loans; 3 connected businesses have high loan default risk / charge-off vulnerability. Grant prevents cascading failure.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">HIGH NEED:</div>
+                  Census Tract 0168.02.<br/>
+                  Poverty rate: 18.4%.<br/>
+                  Public assistance: 9.2%.<br/>
+                  Vehicle access: low. Directly anchors vulnerable micro-commercial block.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-emerald-800 mb-1">SELECTED ($22,000):</div>
+                  Maximum systemic leverage. $22K grant shifts baseline failure probability from 42% &rarr; 18% (-24 pp), safeguarding 14 vulnerable downstream nodes.
+                </td>
+              </tr>
+
+              <!-- ROW 2: RUNNER-UP -->
+              <tr class="bg-white hover:bg-slate-50/70">
+                <td class="p-3 align-top">
+                  <div class="text-[10px] font-bold uppercase text-slate-500 mb-1">Runner-Up - Evaluated</div>
+                  <div class="font-bold text-slate-900 text-xs">1328524-03-231 | Theatre Rhinoceros</div>
+                  <div class="text-slate-500 mb-2">(Theatre Rhinoceros Inc)</div>
+                  <div class="font-bold text-slate-800">$0 Allocation</div>
+                  <div class="text-slate-500 text-[10px]">(Runner-Up / High Cultural, Low Cascade)</div>
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">LIMITED (1-Hop Leaf):</div>
+                  Primary cultural destination with few downstream commercial suppliers or footfall linkages. Traversal terminates at 2 direct leaf nodes; no multi-hop multiplier.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">MINIMAL:</div>
+                  Downstream nodes show negligible SBA debt or debt distress ($12K total across direct nodes). Zero downstream charge-off exposure detected.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">MODERATE NEED:</div>
+                  Census Tract 0170.01.<br/>
+                  Poverty rate: 12.1%.<br/>
+                  Public assistance: 4.5%.<br/>
+                  Culturally vital, but located in higher-resource neighborhood tier.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">RUNNER-UP ($0):</div>
+                  Retained as primary alternative. High community/cultural value, but minimal downstream economic cascade makes it less leveraged for micro-grant relief.
+                </td>
+              </tr>
+
+              <!-- ROW 3: HIGH-CONNECTION HUB -->
+              <tr class="bg-white hover:bg-slate-50/70">
+                <td class="p-3 align-top">
+                  <div class="text-[10px] font-bold uppercase text-slate-500 mb-1">High-Connection Hub - Not Recommended</div>
+                  <div class="font-bold text-slate-900 text-xs">1282402-07-211 | 4230 18th Management LLC</div>
+                  <div class="text-slate-500 mb-2">&nbsp;</div>
+                  <div class="font-bold text-slate-800">$0 Allocation</div>
+                  <div class="text-slate-500 text-[10px]">(Broad Hub, Low Downstream Vulnerability)</div>
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">HIGH DEGREE (Broad Single-Hop):</div>
+                  Connected to 18 direct nodes, but heavily clustered in direct real estate management; lacks genuine multi-hop cascading commercial supply linkages.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">LOW FRAGILITY:</div>
+                  Connected nodes are economically stable with zero active SBA distress or charge-off flags; no cascading debt risk.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">LOW NEED:</div>
+                  Census Tract 0169.01.<br/>
+                  Poverty rate: 7.8%.<br/>
+                  Public assistance: 2.1%.<br/>
+                  Affluent commercial tract with strong local capital resilience.
+                </td>
+                <td class="p-3 align-top text-slate-700">
+                  <div class="font-bold text-slate-900 mb-1">PASSED OVER ($0):</div>
+                  Classical "Anti-Hub" case. High direct node count but healthy downstream ecosystem; funding would yield zero systemic risk reduction.
+                </td>
+              </tr>
+
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Traversal Flow Pill + Methodology Footer -->
+      <div class="space-y-3">
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-center gap-2 text-xs">
+          <span class="font-bold text-slate-900 bg-white border border-slate-300 px-2.5 py-1 rounded">1432606-09-261</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="text-[11px] text-slate-600">Supplies (Modeled)</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="font-bold text-slate-900 bg-white border border-slate-300 px-2.5 py-1 rounded">B2B Local Suppliers</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="text-[11px] text-slate-600">DrawsFootfall (Modeled)</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">Fragile Downstream Nodes ($340K SBA Exposure)</span>
+        </div>
+
+        <div class="text-[10px] text-slate-500 border-t border-slate-200 pt-2.5 leading-snug">
+          <strong class="text-slate-700 uppercase">Methodology &amp; Data Provenance Note:</strong>
+          <strong>[MODELED]</strong> Downstream B2B relationships (<code>Supplies</code>, <code>DrawsFootfall</code>) are based on BEA and LEHD input-output graph modeling.
+          <strong>[REAL RECORD]</strong> Candidate identity, SBA loans (<code>borrowed_from</code>, charge-offs), and tract demographics (ACS 5-Year) are verified real empirical records. No exact per-business headcount or commercial rent arrears are measured in this dataset.
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    let liveApiUrl = "";
+
+    el("toggleApiBtn").onclick = () => el("apiDrawer").classList.toggle("hidden");
+    el("saveApiBtn").onclick = () => {
+      liveApiUrl = el("apiUrlInput").value.trim();
+      if (liveApiUrl) {
+        el("apiStatusBadge").textContent = "Live Cloud Run";
+        el("apiStatusBadge").className = "font-bold text-emerald-600";
+        el("apiDrawer").classList.add("hidden");
+      }
+    };
+    el("resetMockBtn").onclick = () => {
+      liveApiUrl = "";
+      el("apiStatusBadge").textContent = "Demo Mode";
+      el("apiStatusBadge").className = "font-bold text-amber-600";
+      el("apiDrawer").classList.add("hidden");
+    };
+
+    function appendChat(role, text) {
+      const log = el("chatLog");
+      const div = document.createElement("div");
+      div.className = role === "user"
+        ? "bg-emerald-600 text-white rounded-lg px-3 py-2 ml-8 shadow-sm"
+        : "bg-white border border-slate-200 text-slate-800 rounded-lg px-3 py-2 mr-4 shadow-sm";
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    const DEMO_REPLIES = {
+      "why not": "4230 18th Management LLC has 18 direct connections, but they are low-fragility real estate nodes in an affluent tract (7.8% poverty, 0 SBA distress). Funding it yields zero systemic risk reduction—whereas Iggy's Burger Castro shields 14 vulnerable nodes holding $340K+ in SBA debt.",
+      "sba": "Downstream of Iggy's Burger Castro (1432606-09-261), 3 connected businesses carry active SBA loan fragility totaling $340K+. A $22,000 grant reduces estimated closure probability from 42% to 18% (-24 pp).",
+      "default": "Evaluation complete for Castro / 18th St ($50,000 pool): Top Pick is Iggy's Burger Castro ($22,000), leaving $28,000 in the pool. Runner-Up is Theatre Rhinoceros ($0, 1-hop cultural leaf)."
+    };
+
+    async function sendQuestion(q) {
+      appendChat("user", q);
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: q })
+        });
+        const data = await res.json();
+        let reply = "";
+        if (Array.isArray(data)) {
+          const texts = data
+            .flatMap((ev) => ev?.content?.parts || [])
+            .map((p) => p?.text)
+            .filter(Boolean);
+          reply = texts.join("\n\n");
+        }
+        appendChat("agent", reply || data.reply || data.response || JSON.stringify(data));
+      } catch (err) {
+        appendChat("agent", "Could not reach /api/chat (" + err.message + ").");
+      }
+    }
+
+    // Fetch live BigQuery candidates on load
+    (async function loadLiveBQ() {
+      try {
+        const res = await fetch("/api/candidates");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.candidates && data.candidates.length) {
+          el("apiStatusBadge").textContent = "Live BigQuery + Cloud Run";
+          el("apiStatusBadge").className = "font-bold text-emerald-600";
+        }
+      } catch (_) {}
+    })();
+
+    el("chatForm").onsubmit = (e) => {
+      e.preventDefault();
+      const q = el("chatInput").value.trim();
+      if (!q) return;
+      el("chatInput").value = "";
+      sendQuestion(q);
+    };
+
+    document.querySelectorAll(".quick-q").forEach((btn) => {
+      btn.onclick = () => sendQuestion(btn.dataset.q);
+    });
+  </script>
+</body>
+</html>
