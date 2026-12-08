@@ -82,28 +82,93 @@ def get_candidates():
 @app.get("/api/cascade/{business_id}")
 def get_cascade_map(business_id: str):
     sql = f"""
-    SELECT DISTINCT
-      s.business_id AS seed_id, s.name AS seed_name, s.latitude AS seed_lat, s.longitude AS seed_lon,
-      e.business_id AS target_id, e.name AS target_name, e.address AS target_addr,
-      e.latitude AS target_lat, e.longitude AS target_lon
-    FROM GRAPH_TABLE (
-      `{PROJECT_ID}.{DATASET}.LocalEconomy`
-      MATCH (seed:Business WHERE seed.business_id = @biz_id)-[:Supplies]->{{1,2}}(exposed:Business)
-      WHERE seed.business_id != exposed.business_id
-      COLUMNS (
-        seed.business_id AS s_id,
-        exposed.business_id AS e_id
-      )
-    ) g
-    JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
-    JOIN `{PROJECT_ID}.{DATASET}.businesses` e ON e.business_id = g.e_id
-    LIMIT 25
+    WITH downstream AS (
+      SELECT DISTINCT
+        s.business_id AS seed_id, s.name AS seed_name, s.latitude AS seed_lat, s.longitude AS seed_lon,
+        e.business_id AS target_id, e.name AS target_name, e.address AS target_addr,
+        e.latitude AS target_lat, e.longitude AS target_lon,
+        'downstream' AS direction
+      FROM GRAPH_TABLE (
+        `{PROJECT_ID}.{DATASET}.LocalEconomy`
+        MATCH (seed:Business WHERE seed.business_id = @biz_id)-[:Supplies]->{{1,2}}(exposed:Business)
+        WHERE seed.business_id != exposed.business_id
+        COLUMNS (seed.business_id AS s_id, exposed.business_id AS e_id)
+      ) g
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` e ON e.business_id = g.e_id
+      LIMIT 15
+    ),
+    upstream AS (
+      SELECT DISTINCT
+        s.business_id AS seed_id, s.name AS seed_name, s.latitude AS seed_lat, s.longitude AS seed_lon,
+        u.business_id AS target_id, u.name AS target_name, u.address AS target_addr,
+        u.latitude AS target_lat, u.longitude AS target_lon,
+        'upstream' AS direction
+      FROM GRAPH_TABLE (
+        `{PROJECT_ID}.{DATASET}.LocalEconomy`
+        MATCH (sup:Business)-[:Supplies]->{{1,2}}(seed:Business WHERE seed.business_id = @biz_id)
+        WHERE seed.business_id != sup.business_id
+        COLUMNS (seed.business_id AS s_id, sup.business_id AS u_id)
+      ) g
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` u ON u.business_id = g.u_id
+      LIMIT 15
+    )
+    SELECT * FROM downstream
+    UNION ALL
+    SELECT * FROM upstream
     """
     job_config = bigquery.QueryJobConfig(
         query_parameters=[bigquery.ScalarQueryParameter("biz_id", "STRING", business_id)]
     )
     rows = [dict(r) for r in bq_client.query(sql, job_config=job_config).result()]
     return {"business_id": business_id, "edges": rows}
+
+
+@app.get("/api/cascade-by-name/{biz_name}")
+def get_cascade_by_name(biz_name: str):
+    sql = f"""
+    WITH downstream AS (
+      SELECT DISTINCT
+        s.business_id AS seed_id, s.name AS seed_name, s.latitude AS seed_lat, s.longitude AS seed_lon,
+        e.business_id AS target_id, e.name AS target_name, e.address AS target_addr,
+        e.latitude AS target_lat, e.longitude AS target_lon,
+        'downstream' AS direction
+      FROM GRAPH_TABLE (
+        `{PROJECT_ID}.{DATASET}.LocalEconomy`
+        MATCH (seed:Business)-[:Supplies]->{{1,2}}(exposed:Business)
+        WHERE LOWER(seed.name) = LOWER(@biz_name) AND seed.business_id != exposed.business_id
+        COLUMNS (seed.business_id AS s_id, exposed.business_id AS e_id)
+      ) g
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` e ON e.business_id = g.e_id
+      LIMIT 15
+    ),
+    upstream AS (
+      SELECT DISTINCT
+        s.business_id AS seed_id, s.name AS seed_name, s.latitude AS seed_lat, s.longitude AS seed_lon,
+        u.business_id AS target_id, u.name AS target_name, u.address AS target_addr,
+        u.latitude AS target_lat, u.longitude AS target_lon,
+        'upstream' AS direction
+      FROM GRAPH_TABLE (
+        `{PROJECT_ID}.{DATASET}.LocalEconomy`
+        MATCH (sup:Business)-[:Supplies]->{{1,2}}(seed:Business)
+        WHERE LOWER(seed.name) = LOWER(@biz_name) AND seed.business_id != sup.business_id
+        COLUMNS (seed.business_id AS s_id, sup.business_id AS u_id)
+      ) g
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
+      JOIN `{PROJECT_ID}.{DATASET}.businesses` u ON u.business_id = g.u_id
+      LIMIT 15
+    )
+    SELECT * FROM downstream
+    UNION ALL
+    SELECT * FROM upstream
+    """
+    job_config = bigquery.QueryJobConfig(
+        query_parameters=[bigquery.ScalarQueryParameter("biz_name", "STRING", biz_name)]
+    )
+    rows = [dict(r) for r in bq_client.query(sql, job_config=job_config).result()]
+    return {"business_name": biz_name, "edges": rows}
 
 
 @app.post("/api/chat")
