@@ -146,7 +146,11 @@ def test_card_follows_memo_and_approve_records_in_code(runner):
     events = _turn(runner, sid, "We have $50k")
     cards = _cards(events)
     assert [(c.name, c.id) for c in cards] == [("adk_request_confirmation", "decide-v1")]
-    assert cards[0].args["toolConfirmation"]["hint"] == "Accept proposal v1: $20,000 to A?"
+    assert cards[0].args["originalFunctionCall"]["name"] == "these grants (proposal v1)"  # "Allow …?"
+    assert cards[0].args["toolConfirmation"]["hint"] == (
+        "Approve to fund A ($20,000): $20,000 of your $50,000. "
+        "Reject to change it. You can keep asking questions before you choose."
+    )
     assert events[-1].content.parts[0].function_call  # the card comes last, after memo and charts
 
     # A question while the card is open is answered by the advisor, and no new card appears.

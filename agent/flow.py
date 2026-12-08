@@ -85,16 +85,13 @@ class GrantFlow(BaseAgent):
 
     def _card(self, ctx: InvocationContext, p: Proposal) -> Event:
         card_id = CARD_ID.format(version=p.version)
-        names = ", ".join(g.name for g in p.grants) or "no businesses"
         call = types.FunctionCall(
             id=card_id,
             name=CONFIRM,
             args={
-                "originalFunctionCall": {"id": card_id, "name": "respond_to_proposal", "args": {}},
-                "toolConfirmation": {
-                    "hint": f"Accept proposal v{p.version}: ${p.allocated_usd:,.0f} to {names}?",
-                    "confirmed": False,
-                },
+                # adk web titles the card "Allow <name>?", so the name is written for the officer.
+                "originalFunctionCall": {"id": card_id, "name": render.card_title(p), "args": {}},
+                "toolConfirmation": {"hint": render.card_hint(p), "confirmed": False},
             },
         )
         return Event(

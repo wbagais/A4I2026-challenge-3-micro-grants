@@ -52,6 +52,24 @@ def strongest_paths(a: Applicant) -> dict[tuple[str, str], Path]:
     return best
 
 
+def formula(w: Weights = DEFAULT) -> dict[str, str]:
+    """What each field of score() means, in words, so an explanation can follow the real arithmetic."""
+    return {
+        "exposed": "businesses within two supply links that would lose a trading partner if it failed",
+        "downstream": "sum, over exposed buyers, of the strength of the strongest path to each "
+        "(strength = product of the estimated supply shares along the path; weak paths drop out)",
+        "upstream": "the same for exposed suppliers",
+        "fragile_exposed": f"exposed businesses with a charged-off SBA loan; each counts {w.fragile:g}x",
+        "reach": f"downstream + {w.upstream:g} x upstream",
+        "need": "poverty rate of its census tract (null: no tract data)",
+        "distress": "true if it has a charged-off SBA loan (null: no SBA record)",
+        "score": f"reach x (1 + need), x {1 + w.distress_bonus:g} if distress; ranking order",
+        "funding order": "after the first grant, the next is the applicant adding the most reach "
+        "that earlier grants do not already cover, so overlap lowers a business's turn",
+        "footfall": "worker footfall share; context only, not in the score",
+    }
+
+
 def score(a: Applicant, w: Weights = DEFAULT, covered: frozenset[str] = frozenset()) -> dict:
     """Score one applicant by what its failure would expose, skipping businesses already covered."""
     reach = {"downstream": 0.0, "upstream": 0.0}

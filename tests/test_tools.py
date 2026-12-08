@@ -141,6 +141,10 @@ def test_advisor_gets_a_short_summary_and_state_keeps_the_rest(monkeypatch):
     monkeypatch.setattr(tools.bq, "run", _fake_run)
     ctx = SimpleNamespace(state={})
     p = tools.propose_grants(50_000, tool_context=ctx)
-    assert not {"sources", "nodes", "edges", "assumptions", "sensitivity"} & p.keys()
-    assert {"sources", "nodes", "assumptions", "sensitivity"} <= ctx.state["proposal"].keys()
-    assert len(json.dumps(p)) < len(json.dumps(ctx.state["proposal"])) / 2
+    assert not {"sources", "nodes", "edges"} & p.keys()
+    assert {"sources", "nodes", "edges"} <= ctx.state["proposal"].keys()
+    # Enough to explain the ranking from the real numbers, not guess.
+    assert {"score", "reach", "downstream", "upstream", "exposed", "need", "distress"} <= p["ranking"][
+        0
+    ].keys()
+    assert "reach" in p["how_ranked"] and p["assumptions"]

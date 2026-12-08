@@ -131,6 +131,26 @@ def verify(text: str, p: Proposal) -> list[str]:
     return problems
 
 
+def card_title(p: Proposal) -> str:
+    """adk web shows the card as "Allow <this>?"."""
+    return f"these grants (proposal v{p.version})"
+
+
+def card_hint(p: Proposal) -> str:
+    """The question on the Approve / Reject card."""
+    if not p.grants:
+        return f"Proposal v{p.version} funds no one. Reject it and tell me what to change."
+    funded = ", ".join(f"{g.name} ({_usd(g.amount_usd)})" for g in p.grants)
+    return (
+        f"Approve to fund {funded}: {_usd(p.allocated_usd)} of your {_usd(p.budget_usd)}. "
+        "Reject to change it. You can keep asking questions before you choose."
+    )
+
+
+def _usd(x: float) -> str:
+    return f"${x:,.0f}"
+
+
 def decided(p: Proposal) -> str:
     """One line confirming the officer's decision on a proposal."""
     if p.status != "accepted":

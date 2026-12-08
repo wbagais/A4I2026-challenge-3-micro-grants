@@ -115,17 +115,18 @@ def propose_grants(
 
 
 def _summary(p: proposal.Proposal) -> dict:
-    """What the advisor needs to reply and answer follow-ups. Every call resends it to Gemini, so
-    the rest (graph, sources, assumptions, sensitivity) stays in session state for the memo."""
+    """What the advisor needs to reply and explain the ranking. Every call resends it to Gemini, so
+    the bulky parts (graph, BigQuery sources) stay in session state for the memo and charts."""
     return {
         "version": p.version,
         "budget_usd": p.budget_usd,
         "allocated_usd": p.allocated_usd,
         "limits": p.limits.model_dump(),
         "grants": [g.model_dump(include={"business_id", "name", "amount_usd", "protects"}) for g in p.grants],
-        "ranking": [
-            {k: r[k] for k in ("business_id", "name", "exposed", "amount_usd", "note")} for r in p.ranking
-        ],
+        "ranking": p.ranking,  # every scoring variable, per applicant, in ranking order
+        "how_ranked": scoring.formula(),
+        "assumptions": p.assumptions,
+        "sensitive_to": [s.assumption for s in p.sensitivity if s.changes_top],
         "runner_up": p.runner_up and p.runner_up.model_dump(),
         "reason": p.reason,
         "robust": p.robust,
