@@ -1,5 +1,45 @@
 # Your agent goes here
 
+## Run it in Cloud Shell
+
+```bash
+git clone -b agent https://github.com/wbagais/A4I2026-challenge-3-micro-grants.git
+cd A4I2026-challenge-3-micro-grants
+python3 -m venv .venv && source .venv/bin/activate
+pip install -q google-adk google-cloud-bigquery pytest
+
+gcloud config set project YOUR_PROJECT_ID          # find it with: gcloud projects list
+gcloud services enable aiplatform.googleapis.com bigquery.googleapis.com
+export GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID GOOGLE_CLOUD_LOCATION=us-central1 \
+       GOOGLE_GENAI_USE_VERTEXAI=TRUE USE_LIVE_BQ=true
+```
+
+**Test** (scoring runs offline; the tool call hits BigQuery):
+
+```bash
+pytest -q tests
+python3 -c "from agent import tools; print(tools.find_candidates())"
+```
+
+A `{"error": ...}` naming a label means `BANK` / `LOAN` in `queries.py` don't match
+LocalEconomy → Details.
+
+**Chat** from the repo root:
+
+```bash
+adk run agent              # terminal
+adk web --port 8080 --allow_origins "https://8080-$WEB_HOST"   # browser: Web Preview → port 8080
+```
+
+Without `--allow_origins`, Web Preview loads a blank page and the log shows `403 Forbidden`.
+If you get `address already in use`, an old server is still running: `fuser -k 8080/tcp`.
+
+Type your question after `[user]:`, for example *"We have $50,000. Which business should we
+fund? Start by finding candidates."* Type `exit` to quit. In a new shell, re-run `source
+.venv/bin/activate` and the `export` line first.
+
+---
+
 This folder is empty on purpose.
 
 We built the on-ramp: a real commercial corridor, real businesses, one fully real
