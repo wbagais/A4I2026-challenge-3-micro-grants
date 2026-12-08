@@ -25,6 +25,7 @@ def _fake_run(name, sql, **params):
         "cascade-downstream": [{"target_id": "cafe", "path": _path(("A", "Bakery"), 0.12, ("cafe", "Cafe"))}],
         "cascade-upstream": [{"target_id": "mill", "path": _path(("mill", "Mill"), 0.2, ("A", "Bakery"))}],
         "profile": [{"business_id": i, "name": i, "address": "1 Main St"} for i in params.get("ids", [])],
+        "risk": [{"business_id": "A", "risk_pct": 12.0, "rank_score": 0.005}],
     }.get(name, [])
     return rows, {"query": name, "job_id": f"job_{name}", "location": "US"}
 
@@ -41,8 +42,11 @@ def test_proposal_lists_its_bigquery_jobs(monkeypatch):
         "job_profile",
         "job_loans",
         "job_footfall",
+        "job_risk",
     ]
     assert all(s["business_id"] == "A" for s in sources[1:])
+    row = ctx.state["proposal"]["ranking"][0]
+    assert (row["risk_pct"], row["rank_score"]) == (12.0, 0.005)  # merged from the risk query
 
 
 def test_revision_reuses_cached_jobs(monkeypatch):
@@ -144,9 +148,21 @@ def test_advisor_gets_a_short_summary_and_state_keeps_the_rest(monkeypatch):
     assert not {"sources", "nodes", "edges"} & p.keys()
     assert {"sources", "nodes", "edges"} <= ctx.state["proposal"].keys()
     # Enough to explain the ranking from the real numbers, not guess.
-    assert {"score", "reach", "downstream", "upstream", "exposed", "need", "distress"} <= p["ranking"][
-        0
-    ].keys()
+    assert {
+        "score",
+        "reach",
+        "downstream",
+        "upstream",
+        "exposed",
+        "need",
+        "distress",
+        "risk_pct",
+        "rank_score",
+        "flags",
+        "order",
+        "new_reach",
+    } <= p["ranking"][0].keys()
+    assert p["steps"][0]["name"] == "A" and "risk_pct" in p["how_ranked"]
     assert "reach" in p["how_ranked"] and p["assumptions"]
 
 

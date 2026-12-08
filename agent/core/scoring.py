@@ -4,13 +4,13 @@ import math
 from dataclasses import dataclass
 
 MIN_PATH_WEIGHT = 0.01  # a weaker supply path does not count as exposure
+PAGERANK_AVG = 0.003  # about the average rank_score in the corridor; for "N x average"
 
 
 @dataclass(frozen=True)
 class Weights:
     upstream: float = 0.5  # losing a buyer hurts a supplier this much, vs a buyer losing a supplier
     fragile: float = 2.0  # multiplier for an exposed business with a charged-off loan
-    distress_bonus: float = 0.5  # extra weight for an applicant with a charged-off loan
 
 
 DEFAULT = Weights()
@@ -38,6 +38,8 @@ class Applicant:
     charged_off: bool | None = None  # None: no SBA record
     poverty_rate: float | None = None  # None: no tract data
     footfall: float | None = None
+    risk_pct: float | None = None  # predicted SBA write-off chance, 0-100; information only
+    rank_score: float | None = None  # PageRank; information only
     address: str | None = None
     truncated: bool = False  # the path query hit its row limit
 
@@ -65,11 +67,16 @@ def formula(w: Weights = DEFAULT) -> dict[str, str]:
         "new-reach bar": "a grant must add at least 0.05 reach that earlier grants do not cover, "
         "unless the officer asked to spend the whole budget (spend_all)",
         "need": "poverty rate of its census tract (null: no tract data)",
-        "distress": "true if it has a charged-off SBA loan (null: no SBA record)",
-        "score": f"reach x (1 + need), x {1 + w.distress_bonus:g} if distress; ranking order",
+        "distress": "true if it has a charged-off SBA loan (null: no SBA record); information only",
+        "score": "reach x (1 + need); ranking order",
         "funding order": "after the first grant, the next is the applicant adding the most reach "
         "that earlier grants do not already cover, so overlap lowers a business's turn",
         "footfall": "worker footfall share; context only, not in the score",
+        "risk_pct": "predicted chance (0-100) that an SBA loan to it is written off, from a model on "
+        "SBA 7(a) history; information only, not in the score (null: no prediction)",
+        "rank_score": f"PageRank on the supply graph, about {PAGERANK_AVG:g} on average; information "
+        "only, not in the score",
+        "flags": "where risk_pct or rank_score disagree with the picks",
     }
 
 
@@ -83,11 +90,10 @@ def score(a: Applicant, w: Weights = DEFAULT, covered: frozenset[str] = frozense
         reach[direction] += p.weight * (w.fragile if target in a.fragile_ids else 1)
         exposed.add(target)
     total = reach["downstream"] + w.upstream * reach["upstream"]
-    distress = 1 + w.distress_bonus if a.charged_off else 1
     return {
         "business_id": a.business_id,
         "name": a.name,
-        "score": round(total * (1 + (a.poverty_rate or 0)) * distress, 4),
+        "score": round(total * (1 + (a.poverty_rate or 0)), 4),
         "reach": round(total, 4),
         "downstream": round(reach["downstream"], 4),
         "upstream": round(reach["upstream"], 4),
@@ -96,4 +102,6 @@ def score(a: Applicant, w: Weights = DEFAULT, covered: frozenset[str] = frozense
         "need": a.poverty_rate,
         "distress": a.charged_off,
         "footfall": a.footfall,
+        "risk_pct": a.risk_pct,
+        "rank_score": a.rank_score,
     }

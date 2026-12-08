@@ -129,6 +129,7 @@ def _summary(p: proposal.Proposal) -> dict:
         ],
         "spend_all": p.spend_all,
         "ranking": p.ranking,  # every scoring variable, per applicant, in ranking order
+        "steps": p.steps,  # the funding order: new reach per round, and why it stopped
         "how_ranked": scoring.formula(),
         "assumptions": p.assumptions,
         "sensitive_to": [s.assumption for s in p.sensitivity if s.changes_top],
@@ -239,12 +240,16 @@ def _facts(ids: list[str]) -> tuple[dict[str, dict], list[dict]]:
     profile, s1 = bq.run("profile", queries.PROFILE, ids=ids)
     loans, s2 = bq.run("loans", queries.LOANS, ids=ids)
     footfall, s3 = bq.run("footfall", queries.FOOTFALL_WORKERS, ids=ids)
+    risk, s4 = bq.run("risk", queries.RISK, ids=ids)
     facts = {r["business_id"]: {**r, "loans": []} for r in profile}
     for r in loans:
         facts[r.pop("business_id")]["loans"].append(r)
     for r in footfall:
         facts[r["business_id"]]["workers_nearby"] = r["workers_nearby"]
-    return facts, [s1, s2, s3]
+    for r in risk:
+        if r["business_id"] in facts:
+            facts[r["business_id"]].update(risk_pct=r["risk_pct"], rank_score=r["rank_score"])
+    return facts, [s1, s2, s3, s4]
 
 
 def _build(business_id: str, paths: list[dict], facts: dict[str, dict], truncated: bool) -> scoring.Applicant:
@@ -266,6 +271,8 @@ def _build(business_id: str, paths: list[dict], facts: dict[str, dict], truncate
         charged_off=_charged_off(seed),
         poverty_rate=seed.get("poverty_rate"),
         footfall=seed.get("workers_nearby"),
+        risk_pct=seed.get("risk_pct"),
+        rank_score=seed.get("rank_score"),
         address=seed.get("address"),
         truncated=truncated,
     )

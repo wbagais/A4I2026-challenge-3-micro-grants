@@ -74,7 +74,10 @@ def test_proposal_shows_checked_memo_and_charts(runner):
         GOOD_MEMO,
     )
     events = _turn(runner, sid, "We have $50k")
-    assert _texts(events) == ["Here is my proposal.", GOOD_MEMO]
+    texts = _texts(events)
+    assert texts[0] == "Here is my proposal." and len(texts) == 2
+    assert texts[1].startswith(f"{GOOD_MEMO}\n\n## How the picks were scored\n")
+    assert "  - Write-off risk 12%\n  - PageRank 0.005 (1.7× average)" in texts[1]
     # The memo and each chart arrive in separate events: adk web hides text in an artifact event.
     with_artifacts = [e for e in events if e.actions.artifact_delta]
     assert [list(e.actions.artifact_delta) for e in with_artifacts] == [

@@ -12,6 +12,7 @@ PER_EXPOSED = 5_000  # model assumption: each newly protected business adds this
 # do not cover; about one buyer getting 5% of its purchases from the applicant. spend_all lowers it to 0.
 MIN_GAIN = 0.05
 MIN_MARGIN = 0.10  # runner-up within this share of the top score is a close call
+BUDGET_USED = "budget used up"  # stop reason when neither money nor the grant count ran out
 
 _COMPARED = {
     "downstream": "downstream reach",
@@ -121,6 +122,7 @@ class Proposal(BaseModel):
     exclude_not_found: list[str] = []  # exclusions that matched no candidate or applicant
     spend_all: bool = False  # the officer lowered the new-reach bar to spend the whole budget
     sources: list[dict] = []  # the database queries behind this proposal: query, job_id, location, ...
+    steps: list[dict] = []  # funding order: one entry per grant, then why funding stopped
 
 
 def propose(
@@ -136,6 +138,7 @@ def propose(
         raise ValueError("grant limits need 0 < min_usd <= max_usd")
     ranking = sorted((score(a, w) for a in applicants), key=lambda s: s["score"], reverse=True)
     grants, chosen, covered, left = [], [], frozenset(), budget_usd
+    steps: list[dict] = []
     remaining = list(applicants)
     reason = None
     while remaining:
@@ -159,6 +162,14 @@ def propose(
             break
         amount = min(left, limits.min_usd + PER_EXPOSED * s["exposed"], limits.max_usd)
         grants.append(_grant(best, s, amount, covered))
+        steps.append(
+            {
+                "business_id": best.business_id,
+                "name": best.name,
+                "new_reach": s["reach"],
+                "funded_usd": amount,
+            }
+        )
         chosen.append(best)
         covered |= {t for _, t in strongest_paths(best)} | {best.business_id}
         left -= amount
@@ -176,10 +187,19 @@ def propose(
             else f"the ${budget_usd:,.0f} budget is below the ${limits.min_usd:,.0f} minimum grant"
         )
     else:
-        stopped = "budget used up"
+        stopped = BUDGET_USED
+    if remaining:
+        steps.append(_stop(remaining, w, covered, stopped, spend_all))
+    order = {step["business_id"]: i for i, step in enumerate(steps, 1) if step["funded_usd"]}
     for r in ranking:
         r["amount_usd"] = funded[r["business_id"]].amount_usd if r["business_id"] in funded else 0
         r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w, stopped, spend_all)
+        r["order"] = order.get(r["business_id"])  # 1 = funded first; None = not funded
+        r["new_reach"] = next(
+            (st["new_reach"] for st in steps if st["business_id"] == r["business_id"] and st["funded_usd"]),
+            score(by_id[r["business_id"]], w, covered)["reach"],  # unfunded: what it adds after the grants
+        )
+    _flag(ranking)
     nodes, edges = _cascade(chosen)
     sens = _sensitivity(applicants, w)
     return Proposal(
@@ -197,6 +217,7 @@ def propose(
         assumptions=assumptions(w, limits, spend_all),
         spend_all=spend_all,
         data_gaps=_data_gaps(applicants),
+        steps=steps,
     )
 
 
@@ -214,7 +235,10 @@ def assumptions(
         f"Supply paths weaker than {MIN_PATH_WEIGHT:g} (product of intensities) are not exposure",
         f"Fragile businesses (charged-off loan) count {w.fragile:g}x",
         f"Losing a buyer hurts a supplier {w.upstream:g}x as much as losing a supplier hurts a buyer",
-        f"An applicant with a charged-off loan scores {1 + w.distress_bonus:g}x",
+        (
+            "Predicted write-off risk and PageRank are shown for comparison, not scored; "
+            "the risk model may already reflect tract poverty"
+        ),
         f"Grant limits: {limits.describe()}",
         f"Grant size: the minimum + ${PER_EXPOSED:,} per newly protected business (model assumption)",
         "Footfall is context only: it does not spread between businesses",
@@ -258,6 +282,57 @@ def _note(
     if score(a, w, covered)["reach"] <= bar:
         return "its exposure overlaps businesses the grants already protect"
     return stopped
+
+
+def _stop(
+    remaining: list[Applicant], w: Weights, covered: frozenset[str], stopped: str, spend_all: bool
+) -> dict:
+    """Why funding stopped, with the best remaining applicant and the new reach it would have added."""
+    best = max(remaining, key=lambda a: score(a, w, covered)["score"])
+    reach = score(best, w, covered)["reach"]
+    bar = 0 if spend_all else MIN_GAIN
+    if stopped == BUDGET_USED:  # money and count were left, so the loop ended on the new-reach bar
+        stopped = (
+            "protects no business the grants do not already protect"
+            if reach <= 0
+            else f"new reach {reach:.3g} is below the {bar:g} bar"
+        )
+    return {
+        "business_id": best.business_id,
+        "name": best.name,
+        "new_reach": reach,
+        "funded_usd": 0,
+        "stopped": stopped,
+    }
+
+
+def _flag(ranking: list[dict]) -> None:
+    """Note, per row, where the information-only columns disagree with the picks: {column: note}."""
+    for r in ranking:
+        r["flags"] = {}
+    funded = [r for r in ranking if r["amount_usd"]]
+    for key, labels in (
+        (
+            "risk_pct",
+            ("the highest on the shortlist", "the lowest on the shortlist", "higher than every grantee"),
+        ),
+        ("rank_score", (None, None, "more central than every grantee")),
+    ):
+        rows = [r for r in ranking if r[key] is not None]
+        known = [r for r in funded if r[key] is not None]
+        if len({r[key] for r in rows}) < 2 or not known:
+            continue
+        top, bottom = max(r[key] for r in rows), min(r[key] for r in rows)
+        highest, lowest, above = labels
+        for r in rows:
+            if r["amount_usd"]:
+                if highest and r[key] == top:
+                    r["flags"][key] = highest
+                elif lowest and r[key] == bottom:
+                    r["flags"][key] = lowest
+            elif r[key] > max(g[key] for g in known):
+                most = key == "rank_score" and r[key] == top
+                r["flags"][key] = "the most central on the shortlist" if most else above
 
 
 def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Grant:
@@ -331,7 +406,8 @@ def _sensitivity(applicants: list[Applicant], w: Weights) -> list[Sensitivity]:
 
 def _data_gaps(applicants: list[Applicant]) -> dict[str, list[str]]:
     checks = {
-        "no SBA record (distress unknown, not zero)": lambda a: a.charged_off is None,
+        "no SBA record (loan history unknown, not clean)": lambda a: a.charged_off is None,
+        "no risk prediction": lambda a: a.risk_pct is None,
         "no tract data (need counted as 0)": lambda a: a.poverty_rate is None,
         "path limit hit (exposure may be understated)": lambda a: a.truncated,
     }

@@ -121,3 +121,24 @@ def test_spend_all_funds_weak_links_and_flags_them():
 def test_spend_all_still_skips_businesses_that_protect_no_one():
     p = propose([BAKERY, LEAF], budget_usd=50_000, spend_all=True)
     assert [g.name for g in p.grants] == ["Bakery"]
+
+
+def test_risk_and_pagerank_never_change_the_picks():
+    a, b = _seller("a", "A", ["x", "y", "z"]), _seller("b", "B", ["q"])
+    plain = propose([a, b], budget_usd=50_000)
+    loud = propose(
+        [replace(a, risk_pct=1.0, rank_score=0.001), replace(b, risk_pct=90.0, rank_score=0.5)], 50_000
+    )
+    assert [r["score"] for r in loud.ranking] == [r["score"] for r in plain.ranking]
+    assert [g.name for g in loud.grants] == [g.name for g in plain.grants]
+    assert loud.data_gaps.get("no risk prediction") is None and plain.data_gaps["no risk prediction"] == [
+        "A",
+        "B",
+    ]
+
+
+def test_steps_record_the_funding_order_and_why_it_stopped():
+    p = propose([HUB, BAKERY], budget_usd=50_000)
+    assert [(s["name"], s["funded_usd"]) for s in p.steps] == [("Bakery", 25_000), ("Wholesaler", 0)]
+    assert p.steps[-1]["stopped"] == "protects no business the grants do not already protect"
+    assert [r["order"] for r in p.ranking] == [1, None]

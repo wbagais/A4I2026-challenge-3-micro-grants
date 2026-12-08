@@ -17,6 +17,7 @@ MAX_PATHS = 500
 PROVENANCE = {
     "real": ["businesses", "employer_blocks.jobs", "borrowed_from (SBA 7(a))", "tract_demographics (ACS)"],
     "modeled": [f"{SUPPLIES} (BEA rates)", f"{FOOTFALL} (LEHD jobs)"],
+    "predicted": ["risk_pct (write-off model on SBA 7(a) history)", "rank_score (PageRank)"],
 }
 
 CANDIDATES = f"""
@@ -62,6 +63,15 @@ WHERE b.business_id IN UNNEST(@ids)
 RETURN b.business_id AS business_id, k.bank_name AS bank, l.loan_count AS loan_count,
        l.total_approved AS total_approved, l.any_charged_off AS any_charged_off,
        l.loan_statuses AS loan_statuses
+"""
+
+RISK_TABLE = f"{DATASET}.business_funding_risk"
+
+# Information only: shown next to the score, never part of it.
+RISK = f"""
+SELECT business_id, risk_pct, rank_score
+FROM `{RISK_TABLE}`
+WHERE business_id IN UNNEST(@ids)
 """
 
 FOOTFALL_WORKERS = f"""

@@ -27,7 +27,14 @@ ADVISOR = """You advise a grant officer funding businesses on one commercial cor
   change: exclude a business, change the budget or the grant limits, name the applicants, fund
   fewer grants (`max_grants`), or spend the whole budget (`spend_all`). Propose again once they say.
 - After an accepted proposal, propose again only if the officer asks for a new round (`new_round=true`).
-- Supplies and DrawsFootfall are modeled; businesses, loans and tract data are real. Say so when it matters.
+- "Why this order?" or "why did funding stop?": answer from `steps` (new reach per round, and the
+  stop reason). After the first grant, order follows new reach, not the ranking score.
+- `risk_pct` and `rank_score` are information only: they never decided a pick, so never say they
+  did. `risk_pct` is the predicted chance an SBA loan to the business is written off, not its chance
+  of closing. `rank_score` is PageRank (about 0.003 is average). Use them, and `flags`, to compare:
+  e.g. "X is more central than Y, but Y protects more businesses the grants don't already cover".
+- Supplies and DrawsFootfall are modeled; businesses, loans and tract data are real; risk_pct and
+  rank_score are predicted from a model. Say so when it matters.
 - If a tool returns "error", report it. Never invent numbers.
 """
 

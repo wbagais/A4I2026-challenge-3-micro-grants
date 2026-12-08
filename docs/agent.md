@@ -23,8 +23,11 @@ How a turn runs:
 2. On a **new proposal**, `GrantFlow` (code) draws two charts as artifacts and asks **memo_writer**
    (LLM, no tools) to write the memo from a trimmed brief. Code checks the memo: every grant name
    and dollar amount must match, and no other dollar figures may appear; otherwise the code memo
-   is shown instead. Code then adds one suggested follow-up above the decision line ("Why not
-   <the unfunded business exposing the most>?"). Last comes an **Approve / Reject** card.
+   is shown instead. Code then adds **How the picks were scored**, a list with every number behind each
+   grant and the closest alternative (score = reach × (1 + poverty), the new reach that set the
+   funding order, predicted write-off risk and PageRank), and one suggested follow-up above the
+   decision line ("Why not <the unfunded business exposing the most>?"). Last comes an
+   **Approve / Reject** card.
 3. **Deciding.** A click on the card comes back as a function response, and `GrantFlow` records
    it in code (no LLM). Typing *"accept"* or *"decline because …"* goes through the advisor's
    `respond_to_proposal`. Both call `tools.decide`, which writes a row to `a4i_econ.grant_decisions`
@@ -32,6 +35,13 @@ How a turn runs:
    out of the model's history, so the officer can ask questions and click later. A card for a
    version that is no longer open records nothing. Every version and decision is also kept in `history`. An
    accepted proposal is locked, and its memo is saved as `decision_v<n>.md`.
+
+**Write-off risk and PageRank** come from `a4i_econ.business_funding_risk` (`risk_pct`: predicted
+chance an SBA loan is written off, from a model on SBA 7(a) history; `rank_score`: PageRank). They
+are information only: the score never uses them, so the officer can compare them with the picks.
+Code flags where they disagree (`ranking[*].flags`), e.g. an unfunded business more central than
+every grantee. The funding order is kept in `proposal.steps`. All of it is in session state and in
+the `grant_decisions.proposal` record.
 
 ## Run it
 
