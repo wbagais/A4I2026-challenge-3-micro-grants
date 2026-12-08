@@ -305,11 +305,69 @@
             .filter(Boolean);
           reply = texts.join("\n\n");
         }
-        appendChat("agent", reply || data.reply || data.response || JSON.stringify(data));
+        const finalReply = reply || data.reply || data.response || JSON.stringify(data);
+        appendChat("agent", finalReply);
+        updateTableFromAgentReply(finalReply);
       } catch (err) {
         thinking.remove();
         appendChat("agent", "Could not reach /api/chat (" + err.message + ").");
       }
+    }
+
+    function updateTableFromAgentReply(text) {
+      if (!text || text.length < 30) return;
+      const tbody = el("candidateTableBody");
+      const fundedSection = (text.split(/##\s*Not funded/i)[0] || text);
+      const notFundedSection = (text.split(/##\s*Not funded/i)[1] || "");
+
+      const rows = [];
+      const recRegex = /\*\*([^*]+)\*\*\s*(?:\(([^)]+)\))?\s*:\s*\$([0-9,]+)\.\s*([^*\n]+)/g;
+      let m;
+      while ((m = recRegex.exec(fundedSection)) !== null) {
+        rows.push({
+          name: m[1].trim(),
+          address: m[2] ? m[2].trim() : "Market/Castro",
+          amount: m[3],
+          detail: m[4].trim(),
+          funded: true
+        });
+      }
+
+      const nfRegex = /\*\*([^*]+)\*\*\s*(?:\(([^)]+)\))?/g;
+      while ((m = nfRegex.exec(notFundedSection)) !== null) {
+        const name = m[1].trim();
+        if (!rows.some((r) => r.name === name)) {
+          rows.push({
+            name,
+            address: m[2] ? m[2].trim() : "Market/Castro",
+            amount: "0",
+            detail: "Passed over by Agent (budget limit or lower leverage).",
+            funded: false
+          });
+        }
+      }
+
+      if (!rows.length) return;
+      tbody.innerHTML = rows.map((r) => `
+        <tr class="${r.funded ? 'bg-emerald-50/40 ring-2 ring-inset ring-emerald-500' : 'bg-white hover:bg-slate-50/70'}">
+          <td class="p-3 align-top">
+            <div class="text-[10px] font-extrabold uppercase ${r.funded ? 'text-emerald-700' : 'text-slate-500'} mb-1">
+              ${r.funded ? 'Recommended by Agent' : 'Not Funded - Evaluated'}
+            </div>
+            <div class="font-bold text-slate-900 text-xs">${r.name}</div>
+            <div class="text-slate-500 mb-2">${r.address}</div>
+            ${r.funded ? `<span class="inline-block bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-md text-[11px] shadow-sm">$${r.amount} Recommended</span>` : '<div class="font-bold text-slate-800">$0 Allocation</div>'}
+          </td>
+          <td class="p-3 align-top text-slate-700" colspan="3">
+            <div class="font-bold text-slate-900 mb-1">Agent Graph Traversal &amp; Rationale:</div>
+            ${r.detail}
+          </td>
+          <td class="p-3 align-top text-slate-700">
+            <div class="font-bold ${r.funded ? 'text-emerald-800' : 'text-slate-900'} mb-1">${r.funded ? 'SELECTED ($' + r.amount + ')' : 'PASSED OVER ($0)'}</div>
+            Live response from Cloud Run ADK Agent.
+          </td>
+        </tr>
+      `).join("");
     }
 
     // Fetch live BigQuery candidates on load and render into table
