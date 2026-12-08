@@ -50,8 +50,7 @@ def test_brief_has_display_amounts_and_no_scores():
     assert b["grants"][0]["amount"] == "$25,000" and b["unallocated"] == "$25,000"
     assert b["grants"][0]["cascade_example"] == "Bakery → Cafe → Catering"
     assert "score" not in str(b)
-    assert b["grant_limits"] == {
-        "min": "$10,000",
-        "max": "$25,000",
-        "set_by": "placeholders (not program rules)",
-    }
+    assert (
+        b["grant_limits"]["who_set_them"]
+        == "$10,000 to $25,000 per business (placeholders, not program rules)"
+    )

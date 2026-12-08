@@ -69,19 +69,13 @@ def propose_grants(
 ) -> dict:
     """Propose grants within the budget. Without applicant_ids, uses the top candidates.
 
-    min_grant_usd and max_grant_usd are the officer's limits per business: give both, or neither
-    to use placeholders. max_grants caps how many businesses are funded. new_round must be true to
+    min_grant_usd and max_grant_usd are the officer's limits per business; any not given uses a
+    placeholder, which the memo labels as such. max_grants caps how many businesses are funded. new_round must be true to
     propose again after the officer accepted a proposal.
     """
     if budget_usd <= 0:
         raise ValueError("budget_usd must be positive")
-    if (min_grant_usd is None) != (max_grant_usd is None):
-        raise ValueError("give both min_grant_usd and max_grant_usd, or neither to use placeholders")
-    limits = (
-        proposal.GrantLimits(min_usd=min_grant_usd, max_usd=max_grant_usd, from_officer=True)
-        if min_grant_usd is not None
-        else proposal.PLACEHOLDER_LIMITS
-    )
+    limits = proposal.GrantLimits.build(min_grant_usd, max_grant_usd)
     previous = tool_context.state.get(PROPOSAL)
     if previous and previous["status"] == "accepted" and not new_round:
         raise ValueError(f"v{previous['version']} was accepted; ask the officer before starting a new round")

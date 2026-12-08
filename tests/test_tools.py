@@ -91,10 +91,18 @@ def test_failed_write_leaves_proposal_undecided(monkeypatch):
     assert ctx.state["proposal"]["status"] == "proposed"
 
 
-def test_officer_limits_need_both_ends(monkeypatch):
+def test_officer_can_give_one_both_or_no_limits(monkeypatch):
     monkeypatch.setattr(tools.bq, "run", _fake_run)
-    ctx = SimpleNamespace(state={})
-    assert "give both" in tools.propose_grants(50_000, tool_context=ctx, max_grant_usd=20_000)["error"]
-    p = tools.propose_grants(50_000, tool_context=ctx, min_grant_usd=5_000, max_grant_usd=8_000)
-    assert p["limits"] == {"min_usd": 5_000, "max_usd": 8_000, "from_officer": True}
-    assert p["grants"][0]["amount_usd"] == 8_000
+    only_max = tools.propose_grants(50_000, tool_context=SimpleNamespace(state={}), max_grant_usd=12_000)
+    assert only_max["limits"] == {
+        "min_usd": 10_000,
+        "max_usd": 12_000,
+        "min_from_officer": False,
+        "max_from_officer": True,
+    }
+    both = tools.propose_grants(
+        50_000, tool_context=SimpleNamespace(state={}), min_grant_usd=5_000, max_grant_usd=8_000
+    )
+    assert both["grants"][0]["amount_usd"] == 8_000
+    none = tools.propose_grants(50_000, tool_context=SimpleNamespace(state={}))
+    assert none["limits"]["max_usd"] == 25_000 and not none["limits"]["max_from_officer"]

@@ -83,13 +83,25 @@ def test_fully_spent_budget_has_no_leftover_note():
 
 
 def test_officer_limits_size_the_grants():
-    officer = GrantLimits(min_usd=5_000, max_usd=12_000, from_officer=True)
+    officer = GrantLimits.build(min_usd=5_000, max_usd=12_000)
     p = propose([BAKERY, _seller("b", "B", ["q"])], budget_usd=50_000, limits=officer)
     assert [g.amount_usd for g in p.grants] == [12_000, 10_000]  # 5k + 4x5k capped; 5k + 1x5k
-    assert "Grant limits $5,000 to $12,000 per business (set by the officer)" in p.assumptions
+    assert "Grant limits: $5,000 to $12,000 per business (set by the officer)" in p.assumptions
 
 
 def test_placeholder_limits_are_labeled():
     p = propose([BAKERY], budget_usd=50_000)
-    assert not p.limits.from_officer
-    assert any("placeholders, not program rules" in a for a in p.assumptions)
+    assert not (p.limits.min_from_officer or p.limits.max_from_officer)
+    assert "Grant limits: $10,000 to $25,000 per business (placeholders, not program rules)" in p.assumptions
+
+
+def test_one_limit_from_officer_other_placeholder():
+    only_max = GrantLimits.build(max_usd=20_000)
+    assert (only_max.min_usd, only_max.max_usd) == (10_000, 20_000)
+    assert only_max.describe() == (
+        "$10,000 minimum (placeholder, not a program rule) to $20,000 maximum (set by the officer) per business"
+    )
+    assert GrantLimits.build(max_usd=8_000).min_usd == 8_000  # placeholder min never above the officer's max
+    assert (
+        GrantLimits.build(min_usd=30_000).max_usd == 30_000
+    )  # placeholder max never below the officer's min

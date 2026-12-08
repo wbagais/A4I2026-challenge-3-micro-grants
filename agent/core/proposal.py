@@ -19,16 +19,43 @@ _COMPARED = {
 }
 
 
+# Used for any limit the officer does not give. Not from any program or from the data.
+PLACEHOLDER_MIN, PLACEHOLDER_MAX = 10_000, 25_000
+
+
 class GrantLimits(BaseModel):
-    """The smallest and largest grant per business. Fund policy, set by the officer."""
+    """The smallest and largest grant per business: fund policy, set by the officer where given."""
 
     min_usd: float
     max_usd: float
-    from_officer: bool  # False: placeholders, not program rules
+    min_from_officer: bool = False
+    max_from_officer: bool = False
+
+    @classmethod
+    def build(cls, min_usd: float | None = None, max_usd: float | None = None) -> "GrantLimits":
+        """The officer's limits; one not given is its placeholder, kept on the right side of the other."""
+        lo = min_usd if min_usd is not None else min(PLACEHOLDER_MIN, max_usd or PLACEHOLDER_MIN)
+        hi = max_usd if max_usd is not None else max(PLACEHOLDER_MAX, lo)
+        return cls(
+            min_usd=lo, max_usd=hi, min_from_officer=min_usd is not None, max_from_officer=max_usd is not None
+        )
+
+    def describe(self) -> str:
+        lo, hi = f"${self.min_usd:,.0f}", f"${self.max_usd:,.0f}"
+        if self.min_from_officer == self.max_from_officer:
+            who = "set by the officer" if self.min_from_officer else "placeholders, not program rules"
+            return f"{lo} to {hi} per business ({who})"
+
+        def source(officer: bool) -> str:
+            return "set by the officer" if officer else "placeholder, not a program rule"
+
+        return (
+            f"{lo} minimum ({source(self.min_from_officer)}) to "
+            f"{hi} maximum ({source(self.max_from_officer)}) per business"
+        )
 
 
-# Used only when the officer gives no limits. Not from any program or from the data.
-PLACEHOLDER_LIMITS = GrantLimits(min_usd=10_000, max_usd=25_000, from_officer=False)
+PLACEHOLDER_LIMITS = GrantLimits.build()
 
 
 class Grant(BaseModel):
@@ -149,14 +176,13 @@ def propose(
 
 
 def assumptions(w: Weights = DEFAULT, limits: GrantLimits = PLACEHOLDER_LIMITS) -> list[str]:
-    source = "set by the officer" if limits.from_officer else "placeholders, not program rules"
     return [
         "Supplies edges are modeled from BEA rates, not observed trade",
         f"Supply paths weaker than {MIN_PATH_WEIGHT:g} (product of intensities) are not exposure",
         f"Fragile businesses (charged-off loan) count {w.fragile:g}x",
         f"Losing a buyer hurts a supplier {w.upstream:g}x as much as losing a supplier hurts a buyer",
         f"An applicant with a charged-off loan scores {1 + w.distress_bonus:g}x",
-        f"Grant limits ${limits.min_usd:,.0f} to ${limits.max_usd:,.0f} per business ({source})",
+        f"Grant limits: {limits.describe()}",
         f"Grant size: the minimum + ${PER_EXPOSED:,} per newly protected business (model assumption)",
         "Footfall is context only: it does not spread between businesses",
     ]

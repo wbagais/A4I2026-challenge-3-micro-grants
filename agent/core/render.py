@@ -45,8 +45,7 @@ def memo(p: Proposal) -> str:
         if flips
         else "- Robust: top pick holds when each weight is halved or doubled"
     )
-    who = "set by the officer" if p.limits.from_officer else "placeholders, not program rules"
-    lines.append(f"- Grant limits: ${p.limits.min_usd:,.0f} to ${p.limits.max_usd:,.0f} per business ({who})")
+    lines.append(f"- Grant limits: {p.limits.describe()}")
     if p.data_gaps:
         gaps = "; ".join(_gap(gap, names, len(p.ranking)) for gap, names in p.data_gaps.items())
         lines.append(f"- Data gaps: {gaps}")
@@ -79,7 +78,7 @@ def brief(p: Proposal, previous: dict | None = None) -> dict:
         "grant_limits": {
             "min": f"${p.limits.min_usd:,.0f}",
             "max": f"${p.limits.max_usd:,.0f}",
-            "set_by": "the officer" if p.limits.from_officer else "placeholders (not program rules)",
+            "who_set_them": p.limits.describe(),
         },
         "grants": [
             {
