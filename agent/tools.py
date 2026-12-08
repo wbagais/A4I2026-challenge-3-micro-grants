@@ -111,7 +111,27 @@ def propose_grants(
     p.exclude_not_found = [e for e in exclude or [] if e.strip().casefold() not in matched]
     tool_context.state[PROPOSAL] = p.model_dump()
     _remember(tool_context, tool_context.state[PROPOSAL])
-    return p.model_dump(exclude={"nodes", "edges"})
+    return _summary(p)
+
+
+def _summary(p: proposal.Proposal) -> dict:
+    """What the advisor needs to reply and answer follow-ups. Every call resends it to Gemini, so
+    the rest (graph, sources, assumptions, sensitivity) stays in session state for the memo."""
+    return {
+        "version": p.version,
+        "budget_usd": p.budget_usd,
+        "allocated_usd": p.allocated_usd,
+        "limits": p.limits.model_dump(),
+        "grants": [g.model_dump(include={"business_id", "name", "amount_usd", "protects"}) for g in p.grants],
+        "ranking": [
+            {k: r[k] for k in ("business_id", "name", "exposed", "amount_usd", "note")} for r in p.ranking
+        ],
+        "runner_up": p.runner_up and p.runner_up.model_dump(),
+        "reason": p.reason,
+        "robust": p.robust,
+        "excluded": p.excluded,
+        "exclude_not_found": p.exclude_not_found,
+    }
 
 
 @_tool

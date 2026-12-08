@@ -8,6 +8,7 @@ from google.adk.agents import BaseAgent, LlmAgent
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.invocation_context import InvocationContext
 from google.adk.events import Event
+from google.adk.models import Gemini
 from google.genai import types
 
 from .core import charts, render
@@ -16,7 +17,14 @@ from .data.mcp import bigquery_mcp
 from .prompts import ADVISOR, MEMO
 from .tools import HISTORY, PROPOSAL, find_candidates, propose_grants, respond_to_proposal, trace_cascade
 
-MODEL = "gemini-2.5-flash"
+# Lab projects have a low tokens-per-minute quota, and it resets each minute: on a 429, wait and
+# retry for up to about a minute instead of failing the officer's turn.
+MODEL = Gemini(
+    model="gemini-2.5-flash",
+    retry_options=types.HttpRetryOptions(
+        attempts=6, initial_delay=2, max_delay=30, http_status_codes=[429, 503]
+    ),
+)
 MEMO_INPUT = "memo_input"  # state key: the brief the memo writer reads
 SHOWN = "shown_version"  # state key: last proposal version shown as a memo
 MEMO_TEXT = "memo_text"  # state key: that memo, kept for the decision record

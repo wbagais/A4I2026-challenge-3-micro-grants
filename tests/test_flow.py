@@ -114,3 +114,8 @@ def test_accept_records_decision_and_archives_memo(runner):
         runner.artifact_service.list_artifact_keys(app_name="agent", user_id="u", session_id=sid)
     )
     assert "decision_v1.md" in keys
+
+
+def test_rate_limits_are_retried():
+    assert 429 in flow.MODEL.retry_options.http_status_codes
+    assert flow.advisor.model is flow.MODEL and flow.memo_writer.model is flow.MODEL

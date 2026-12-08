@@ -135,3 +135,12 @@ def test_exclude_named_applicant_by_id(monkeypatch):
         "no applicants left"
         in tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"], exclude=["A"])["error"]
     )
+
+
+def test_advisor_gets_a_short_summary_and_state_keeps_the_rest(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _fake_run)
+    ctx = SimpleNamespace(state={})
+    p = tools.propose_grants(50_000, tool_context=ctx)
+    assert not {"sources", "nodes", "edges", "assumptions", "sensitivity"} & p.keys()
+    assert {"sources", "nodes", "assumptions", "sensitivity"} <= ctx.state["proposal"].keys()
+    assert len(json.dumps(p)) < len(json.dumps(ctx.state["proposal"])) / 2
