@@ -10,6 +10,9 @@ from .proposal import Proposal
 _MONEY = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)")
 
 ASK = "Use **Approve** or **Reject** below, or tell me what to change."  # last line of every memo
+NOTHING_TO_DECIDE = (  # replaces ASK when the proposal funds no one: there is nothing to approve
+    "Nothing to approve. Tell me what to change: the budget, the grant limits, or the applicants."
+)
 FOOTER = (
     "_A grant lowers a business's chance of failing; it does not guarantee survival. Supplies edges "
     "are modeled from BEA rates, not observed trade. Jobs saved and rent arrears are not measured._"
@@ -152,7 +155,14 @@ def suggested_question(p: Proposal) -> str | None:
 
 
 def finish(text: str, p: Proposal) -> str:
-    """Add the suggested question just above the Approve / Reject line, whoever wrote the memo."""
+    """Add the suggested question just above the Approve / Reject line, whoever wrote the memo.
+
+    A proposal that funds no one has no decision to make, so its last line asks what to change.
+    """
+    if not p.grants:
+        body = text.rstrip()
+        body = body[: -len(ASK)].rstrip() if body.endswith(ASK) else body
+        return f"{body}\n\n{NOTHING_TO_DECIDE}"
     question = suggested_question(p)
     if not question or question in text:
         return text
@@ -168,9 +178,7 @@ def card_title(p: Proposal) -> str:
 
 
 def card_hint(p: Proposal) -> str:
-    """The question on the Approve / Reject card."""
-    if not p.grants:
-        return f"Proposal v{p.version} funds no one. Reject it and tell me what to change."
+    """The question on the Approve / Reject card (shown only when the proposal funds someone)."""
     funded = ", ".join(f"{g.name} ({_usd(g.amount_usd)})" for g in p.grants)
     return (
         f"Approve to fund {funded}: {_usd(p.allocated_usd)} of your {_usd(p.budget_usd)}. "

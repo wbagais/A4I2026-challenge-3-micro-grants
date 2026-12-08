@@ -81,7 +81,8 @@ class GrantFlow(BaseAgent):
                 f"{name}_v{p.version}.png", types.Part.from_bytes(data=png, mime_type="image/png")
             )
             yield self._event(ctx, cb)
-        yield self._card(ctx, p)
+        if p.grants:  # nothing to approve or reject when no one is funded
+            yield self._card(ctx, p)
 
     def _card(self, ctx: InvocationContext, p: Proposal) -> Event:
         card_id = CARD_ID.format(version=p.version)

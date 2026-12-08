@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from core.proposal import propose
-from core.render import ASK, FOOTER, brief, finish, memo, suggested_question, verify
+from core.render import ASK, FOOTER, NOTHING_TO_DECIDE, brief, finish, memo, suggested_question, verify
 from test_proposal import _seller
 from test_scoring import BAKERY, HUB, LEAF
 
@@ -77,3 +77,9 @@ def test_suggestion_falls_back_to_runner_up_and_sits_above_the_decision_line():
 def test_no_suggestion_when_everyone_is_funded():
     p = propose([BAKERY], budget_usd=50_000)
     assert suggested_question(p) is None and finish("memo", p) == "memo"
+
+
+def test_nothing_funded_asks_what_to_change_not_for_a_decision():
+    p = propose([BAKERY], budget_usd=5_000)  # below the minimum grant: no one is funded
+    text = finish(memo(p), p)
+    assert text.endswith(NOTHING_TO_DECIDE) and ASK not in text

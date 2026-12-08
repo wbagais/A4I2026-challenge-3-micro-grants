@@ -159,6 +159,8 @@ def decide(state, session_id: str, accept: bool, reason: str = "") -> dict:
         raise ValueError("there is no proposal yet")
     if p["status"] != "proposed":
         raise ValueError(f"v{p['version']} is already {p['status']}")
+    if not p["grants"]:
+        raise ValueError(f"v{p['version']} funds no one, so there is nothing to accept or decline")
     status, decision_id = ("accepted" if accept else "declined"), str(uuid4())
     bq.run(  # written first: if this fails, the decision is not recorded anywhere
         "record-decision",

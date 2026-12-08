@@ -188,3 +188,20 @@ def test_stale_card_records_nothing(runner):
     texts = _texts(_click(runner, sid, 1, approved=True))
     assert texts == ["Proposal v1 is no longer open (v1 is declined), so nothing was recorded."]
     assert [w["status"] for w in runner.writes] == ["declined"]
+
+
+def test_no_card_and_no_decision_when_nothing_is_funded(runner):
+    replies = [
+        _call("propose_grants", budget_usd=5000),  # below the minimum grant
+        types.Part(text="Here is my proposal."),
+        _call("respond_to_proposal", accept=True),
+        types.Part(text="Nothing to accept."),
+    ]
+    sid = _setup(runner, replies, "**Fund no one**")
+    events = _turn(runner, sid, "We have $5k")
+    assert not _cards(events)
+    assert _texts(events)[-1].endswith(
+        "Nothing to approve. Tell me what to change: the budget, the grant limits, or the applicants."
+    )
+    _turn(runner, sid, "Accept")
+    assert runner.writes == []  # decide refused: nothing recorded
