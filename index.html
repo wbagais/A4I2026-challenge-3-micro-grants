@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Corridor Resilience — Micro-Grant Advisor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+  <style>
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    #cy { width: 100%; height: 340px; background: #f8fafc; border-radius: 0.75rem; border: 1px solid #e2e8f0; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Top Control Bar -->
+  <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">A4I</div>
+      <div>
+        <h1 class="text-base font-bold text-slate-900 leading-tight">Corridor Resilience &amp; Micro-Grant Advisor</h1>
+        <p class="text-xs text-slate-500">BigQuery Property Graph (GQL) + ADK Grant Officer Workbench</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-1.5 text-xs">
+        <label for="corridorSelect" class="font-medium text-slate-600">Corridor:</label>
+        <select id="corridorSelect" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 font-medium">
+          <option value="Market/Castro" selected>Market/Castro</option>
+          <option value="Central Market">Central Market</option>
+          <option value="Mission Street">Mission Street</option>
+          <option value="Union Street">Union Street</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-1.5 text-xs">
+        <label for="budgetInput" class="font-medium text-slate-600">Budget:</label>
+        <input id="budgetInput" type="number" value="50000" step="5000" min="5000"
+               class="w-24 border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 font-semibold" />
+      </div>
+
+      <label class="flex items-center gap-2 text-xs bg-rose-50 border border-rose-200 text-rose-900 px-3 py-1.5 rounded-md cursor-pointer select-none">
+        <input id="anchorShockToggle" type="checkbox" checked class="accent-rose-600 rounded" />
+        <span class="font-semibold">Anchor Shock:</span>
+        <span>Hospital / Office Block (-30% Footfall)</span>
+      </label>
+
+      <button id="runAnalysisBtn"
+              class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-md shadow-sm transition">
+        Run Graph Analysis
+      </button>
+
+      <button id="toggleApiBtn"
+              class="border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium px-3 py-2 rounded-md transition">
+        API: <span id="apiStatusBadge" class="font-bold text-amber-600">Mock Mode</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Optional Live Endpoint Config Drawer -->
+  <div id="apiDrawer" class="hidden bg-slate-900 text-slate-100 px-6 py-3 text-xs border-b border-slate-700">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center gap-3">
+      <span class="font-semibold text-slate-300">Live ADK Agent Endpoint (Cloud Run):</span>
+      <input id="apiUrlInput" type="url" placeholder="https://your-agent-service-xyz.a.run.app/analyze"
+             class="flex-1 min-w-[280px] bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-slate-100 placeholder-slate-400" />
+      <button id="saveApiBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded">Use Live Endpoint</button>
+      <button id="resetMockBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded">Use Mock Data</button>
+    </div>
+  </div>
+
+  <!-- Main 2-Column Workbench -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Applicant Queue -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Applicant Queue</h2>
+            <p class="text-xs text-slate-500">Compare naive ranking vs. multi-hop graph impact</p>
+          </div>
+          <div class="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs">
+            <button id="modeGraphBtn" class="px-2.5 py-1 rounded bg-white font-semibold text-blue-700 shadow-sm">Graph Advisor</button>
+            <button id="modeNaiveBtn" class="px-2.5 py-1 rounded text-slate-600 font-medium">Distress Only</button>
+          </div>
+        </div>
+
+        <div id="naiveWarning" class="hidden mb-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          <strong>Why this fails:</strong> Ranking only by distress funds isolated leaf businesses and misses downstream supply &amp; footfall cascades.
+        </div>
+
+        <div id="applicantList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Officer Follow-up Chat -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col">
+        <h2 class="text-sm font-bold text-slate-900 mb-1">Ask the Grant Advisor</h2>
+        <p class="text-xs text-slate-500 mb-3">Probe assumptions, runner-ups, or SBA failure history</p>
+
+        <div class="flex flex-wrap gap-1.5 mb-3">
+          <button class="quick-q text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200"
+                  data-q="Why fund this business over the #1 most distressed applicant?">Why not #1 distressed?</button>
+          <button class="quick-q text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200"
+                  data-q="What if we split the $50k budget between the winner and runner-up?">Split the $50k?</button>
+          <button class="quick-q text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-full border border-slate-200"
+                  data-q="Show me the industry bias and equity audit for this corridor.">Equity &amp; bias audit</button>
+        </div>
+
+        <div id="chatLog" class="h-44 overflow-y-auto bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-2 mb-3">
+          <div class="text-slate-500 italic">Advisor ready. Select an applicant or ask a question below.</div>
+        </div>
+
+        <form id="chatForm" class="flex gap-2">
+          <input id="chatInput" type="text" placeholder="Ask about cascade depth, assumptions, or SBA loans..."
+                 class="flex-1 text-xs border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-md">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Right Column: Cascade Graph + Meeting-Ready Grant Memo -->
+    <section class="lg:col-span-8 flex flex-col gap-5">
+
+      <!-- Cascade Visualization Card -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">2-Hop Cascade &amp; Anchor Footfall Traversal</h2>
+            <p id="graphSubtitle" class="text-xs text-slate-500">GQL <code class="bg-slate-100 px-1 rounded">ANY SHORTEST</code> path from selected applicant (2 hops max)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span> Selected Applicant</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span> Anchor Employer Block</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> 1-Hop Exposed</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span> 2-Hop Exposed</span>
+          </div>
+        </div>
+
+        <div id="cy"></div>
+        <div id="nodeInspector" class="mt-2.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          Click any node or arrow in the graph above to inspect its BigQuery properties, edge intensity, or SBA loan status.
+        </div>
+      </div>
+
+      <!-- Meeting-Ready Grant Memo (7 Required Sections) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+        <div class="flex items-start justify-between border-b border-slate-200 pb-4 mb-4">
+          <div>
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full mb-1">Decision-Ready Grant Memo</span>
+            <h2 id="memoTitle" class="text-lg font-bold text-slate-900">Recommended Grant: —</h2>
+            <p id="memoMeta" class="text-xs text-slate-500 mt-0.5">—</p>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-slate-500">Recommended Award</div>
+            <div id="memoAmount" class="text-2xl font-extrabold text-emerald-700">$0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
+          <div class="bg-slate-50 rounded-lg p-3.5 border border-slate-200">
+            <h3 class="font-bold text-slate-900 mb-1.5">1. Downstream Cascade Protected</h3>
+            <p id="memoCascade" class="text-slate-700">—</p>
+          </div>
+
+          <div class="bg-slate-50 rounded-lg p-3.5 border border-slate-200">
+            <h3 class="font-bold text-slate-900 mb-1.5">2. Why This Pick Over the Runner-Up</h3>
+            <p id="memoRunnerUp" class="text-slate-700">—</p>
+          </div>
+
+          <div class="bg-amber-50 rounded-lg p-3.5 border border-amber-200">
+            <h3 class="font-bold text-amber-950 mb-1.5">3. What the Grant Assumes (Sensitivity)</h3>
+            <p id="memoAssumptions" class="text-amber-900">—</p>
+          </div>
+
+          <div class="bg-slate-50 rounded-lg p-3.5 border border-slate-200">
+            <h3 class="font-bold text-slate-900 mb-1.5">4. Neighborhood &amp; Equity Audit</h3>
+            <p id="memoNeighborhood" class="text-slate-700">—</p>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span id="memoEvidence"><strong>Data Honesty:</strong> Businesses &amp; SBA loan charge-offs are real; supply &amp; footfall pairings are modeled from BEA/LEHD federal rates.</span>
+          <button onclick="window.print()" class="text-blue-600 hover:underline font-semibold">Print / Save PDF Memo</button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // MOCK DATA (Matches the JSON contract for your Agent Lane to implement!)
+    // =========================================================================
+    const MOCK_RESPONSE = {
+      corridor: "Market/Castro",
+      budget: 50000,
+      anchor_shock_active: true,
+      applicants: [
+        {
+          id: "biz_101",
+          name: "Bayside Roasters & Supply",
+          address: "1142 Market St, San Francisco, CA",
+          naics4: "3119 (Food Mfg)",
+          distress_score: 0.62,
+          naive_rank: 4,
+          graph_rank: 1,
+          recommended_award: 30000,
+          exposed_2hop_count: 11,
+          anchor_exposed: true,
+          sba_note: "No charge-off; 1 downstream buyer has active SBA loan",
+          memo: {
+            cascade: "Protects 11 downstream businesses within 2 hops: 4 direct buyers (Sixth St Cafe, Yerba Deli, Kearny Kitchen, Market Grocer) + 7 second-hop catering/event venues. Directly shields 3 of 4 buyers also hit by the 1,400-worker Medical/Office Anchor Shock.",
+            runner_up: "Beats Runner-Up #2 (Civic Hardware, 7 exposed) because Bayside's buyers are simultaneously losing 30% weekday anchor footfall—making supplier disruption fatal—whereas Civic Hardware's contractors have metro-wide alternatives.",
+            assumptions: "Assumes $30,000 covers 3 months of lease & green-bean inventory, cutting 6-month closure probability from ~65% to ~20%. If Bayside closes anyway due to landlord sale, 4 direct buyers face immediate input disruption (mitigated by reserving $20k for runner-up).",
+            neighborhood: "Tract 06075017601 · Poverty rate: 22.4% · No-vehicle households: 58% · Public assistance: 19%. Audit note: BEA edge generator favors food/mfg over personal services—barbers/salons in this tract were manually reviewed separately."
+          },
+          graph: {
+            nodes: [
+              { id: "emp_1", label: "Medical/Office Block\n(1,400 workers)", type: "employer", detail: "LEHD Block · 1,400 jobs · -30% footfall shock simulated" },
+              { id: "biz_101", label: "Bayside Roasters\n(Applicant #1)", type: "seed", detail: "NAICS 3119 · Recommended: $30,000 · Distress: 0.62" },
+              { id: "b_cafe", label: "Sixth St Cafe\n(1-Hop Buyer)", type: "hop1", detail: "NAICS 7225 · Hit by Anchor Footfall + Supply" },
+              { id: "b_deli", label: "Yerba Deli\n(1-Hop Buyer)", type: "hop1", detail: "NAICS 7225 · Hit by Anchor Footfall + Supply" },
+              { id: "b_cater", label: "Kearny Kitchen\n(1-Hop Caterer)", type: "hop1", detail: "NAICS 7223 · Supplies 3 event halls" },
+              { id: "b_hall", label: "Larkin Event Hall\n(2-Hop Exposed)", type: "hop2", detail: "NAICS 7113 · 2 hops from Bayside via Kearny Kitchen" },
+              { id: "b_hotel", label: "Civic Boutique Hotel\n(2-Hop Exposed)", type: "hop2", detail: "NAICS 7211 · 2 hops from Bayside" }
+            ],
+            edges: [
+              { source: "emp_1", target: "b_cafe", label: "Footfall (420)", kind: "footfall" },
+              { source: "emp_1", target: "b_deli", label: "Footfall (380)", kind: "footfall" },
+              { source: "biz_101", target: "b_cafe", label: "Supplies (0.08)", kind: "supplies" },
+              { source: "biz_101", target: "b_deli", label: "Supplies (0.06)", kind: "supplies" },
+              { source: "biz_101", target: "b_cater", label: "Supplies (0.11)", kind: "supplies" },
+              { source: "b_cater", target: "b_hall", label: "Supplies (0.09)", kind: "supplies" },
+              { source: "b_cater", target: "b_hotel", label: "Supplies (0.05)", kind: "supplies" }
+            ]
+          }
+        },
+        {
+          id: "biz_204",
+          name: "Civic Hardware & Fasteners",
+          address: "1280 Mission St, San Francisco, CA",
+          naics4: "4441 (Building Mat.)",
+          distress_score: 0.58,
+          naive_rank: 5,
+          graph_rank: 2,
+          recommended_award: 20000,
+          exposed_2hop_count: 7,
+          anchor_exposed: false,
+          sba_note: "Clean SBA record",
+          memo: {
+            cascade: "Protects 7 downstream businesses within 2 hops (3 local contractors + 4 neighborhood lunch/service spots).",
+            runner_up: "Strong #2 reserve pick ($20,000 remaining from $50k budget) if splitting funds; lower urgency than Bayside because contractors are less exposed to the immediate Anchor Footfall drop.",
+            assumptions: "Assumes $20,000 bridges supplier credit terms for 90 days.",
+            neighborhood: "Tract 06075017601 · Poverty rate: 22.4% · No-vehicle households: 58%."
+          },
+          graph: {
+            nodes: [
+              { id: "biz_204", label: "Civic Hardware\n(Runner-Up #2)", type: "seed", detail: "NAICS 4441 · Recommended Reserve: $20,000" },
+              { id: "c1", label: "Ng Contracting\n(1-Hop)", type: "hop1", detail: "NAICS 2361 · Local contractor" },
+              { id: "c2", label: "Baytown Builders\n(1-Hop)", type: "hop1", detail: "NAICS 2361 · Local contractor" },
+              { id: "c3", label: "Corner Lunch\n(2-Hop)", type: "hop2", detail: "NAICS 7225 · Crew weekday trade" }
+            ],
+            edges: [
+              { source: "biz_204", target: "c1", label: "Supplies (0.09)", kind: "supplies" },
+              { source: "biz_204", target: "c2", label: "Supplies (0.07)", kind: "supplies" },
+              { source: "c1", target: "c3", label: "Footfall", kind: "footfall" },
+              { source: "c2", target: "c3", label: "Footfall", kind: "footfall" }
+            ]
+          }
+        },
+        {
+          id: "biz_309",
+          name: "Marisol Florist Studio",
+          address: "988 Market St, San Francisco, CA",
+          naics4: "4531 (Florists)",
+          distress_score: 0.89,
+          naive_rank: 1,
+          graph_rank: 3,
+          recommended_award: 0,
+          exposed_2hop_count: 0,
+          anchor_exposed: true,
+          sba_note: "Leaf node — 0 downstream business buyers",
+          memo: {
+            cascade: "0 downstream businesses exposed (Leaf Node). Sells directly to retail walk-ins rather than supplying other corridor businesses.",
+            runner_up: "Ranks #1 on naive distress (0.89) but #3 on systemic impact. Funding Marisol alone leaves 11 downstream businesses unprotected.",
+            assumptions: "Would require separate micro-relief track for consumer-facing cultural/personal-service shops.",
+            neighborhood: "Tract 06075017601 · Highlighted by Equity Audit: personal & specialty retail appear as leaves under BEA supply rules."
+          },
+          graph: {
+            nodes: [
+              { id: "emp_1", label: "Medical/Office Block\n(1,400 workers)", type: "employer", detail: "LEHD Block · 1,400 jobs" },
+              { id: "biz_309", label: "Marisol Florist\n(Leaf Node)", type: "seed", detail: "NAICS 4531 · Distress: 0.89 · 0 downstream supply edges" }
+            ],
+            edges: [
+              { source: "emp_1", target: "biz_309", label: "Footfall (95)", kind: "footfall" }
+            ]
+          }
+        }
+      ]
+    };
+
+    // =========================================================================
+    // STATE & DOM HOOKS
+    // =========================================================================
+    let currentData = MOCK_RESPONSE;
+    let sortMode = "graph"; // "graph" | "naive"
+    let selectedId = currentData.applicants[0].id;
+    let liveApiUrl = "";
+    let cy = null;
+
+    const el = (id) => document.getElementById(id);
+
+    function renderApplicants() {
+      const list = el("applicantList");
+      const sorted = [...currentData.applicants].sort((a, b) =>
+        sortMode === "graph" ? a.graph_rank - b.graph_rank : a.naive_rank - b.naive_rank
+      );
+
+      el("naiveWarning").classList.toggle("hidden", sortMode === "graph");
+      el("modeGraphBtn").className = sortMode === "graph"
+        ? "px-2.5 py-1 rounded bg-white font-semibold text-blue-700 shadow-sm"
+        : "px-2.5 py-1 rounded text-slate-600 font-medium";
+      el("modeNaiveBtn").className = sortMode === "naive"
+        ? "px-2.5 py-1 rounded bg-white font-semibold text-rose-700 shadow-sm"
+        : "px-2.5 py-1 rounded text-slate-600 font-medium";
+
+      list.innerHTML = sorted.map((app) => {
+        const active = app.id === selectedId;
+        const rank = sortMode === "graph" ? app.graph_rank : app.naive_rank;
+        return `
+          <button onclick="selectApplicant('${app.id}')"
+                  class="w-full text-left p-3 rounded-lg border transition ${active ? 'border-blue-500 bg-blue-50/70 ring-1 ring-blue-500' : 'border-slate-200 hover:bg-slate-50'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-semibold text-xs text-slate-900">#${rank} · ${app.name}</div>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${app.exposed_2hop_count > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                ${app.exposed_2hop_count} 2-hop
+              </span>
+            </div>
+            <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+              <span>${app.naics4} · Distress: <strong>${app.distress_score.toFixed(2)}</strong></span>
+              ${app.anchor_exposed ? '<span class="text-rose-600 font-semibold">Anchor Hit</span>' : ''}
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderMemo(app) {
+      el("memoTitle").textContent = `Recommended Grant: ${app.name}`;
+      el("memoMeta").textContent = `${app.address} · ${app.naics4} · ${app.sba_note}`;
+      el("memoAmount").textContent = `$${app.recommended_award.toLocaleString()}`;
+      el("memoCascade").textContent = app.memo.cascade;
+      el("memoRunnerUp").textContent = app.memo.runner_up;
+      el("memoAssumptions").textContent = app.memo.assumptions;
+      el("memoNeighborhood").textContent = app.memo.neighborhood;
+    }
+
+    function renderGraph(app) {
+      const shockOn = el("anchorShockToggle").checked;
+      const elements = [];
+
+      app.graph.nodes.forEach((n) => {
+        if (!shockOn && n.type === "employer") return;
+        elements.push({ data: { id: n.id, label: n.label, type: n.type, detail: n.detail } });
+      });
+
+      app.graph.edges.forEach((e, idx) => {
+        if (!shockOn && e.kind === "footfall" && e.source.startsWith("emp")) return;
+        elements.push({ data: { id: `e${idx}`, source: e.source, target: e.target, label: e.label, kind: e.kind } });
+      });
+
+      if (cy) cy.destroy();
+      cy = cytoscape({
+        container: el("cy"),
+        elements,
+        layout: { name: "breadthfirst", directed: true, padding: 20, spacingFactor: 1.35 },
+        style: [
+          {
+            selector: "node",
+            style: {
+              "label": "data(label)",
+              "text-wrap": "wrap",
+              "text-valign": "bottom",
+              "text-margin-y": 6,
+              "font-size": "10px",
+              "font-weight": "600",
+              "color": "#1e293b",
+              "width": 30,
+              "height": 30,
+              "background-color": "#64748b"
+            }
+          },
+          { selector: "node[type='seed']", style: { "background-color": "#2563eb", "width": 38, "height": 38 } },
+          { selector: "node[type='employer']", style: { "background-color": "#e11d48", "shape": "round-rectangle", "width": 36, "height": 36 } },
+          { selector: "node[type='hop1']", style: { "background-color": "#f59e0b" } },
+          { selector: "node[type='hop2']", style: { "background-color": "#64748b" } },
+          {
+            selector: "edge",
+            style: {
+              "width": 2,
+              "line-color": "#94a3b8",
+              "target-arrow-color": "#94a3b8",
+              "target-arrow-shape": "triangle",
+              "curve-style": "bezier",
+              "label": "data(label)",
+              "font-size": "9px",
+              "color": "#475569",
+              "text-background-color": "#f8fafc",
+              "text-background-opacity": 0.9,
+              "text-background-padding": "2px"
+            }
+          },
+          { selector: "edge[kind='footfall']", style: { "line-style": "dashed", "line-color": "#e11d48", "target-arrow-color": "#e11d48" } }
+        ]
+      });
+
+      cy.on("tap", "node", (evt) => {
+        const d = evt.target.data();
+        el("nodeInspector").innerHTML = `<strong>${d.label.replace(/\n/g, " ")}:</strong> ${d.detail}`;
+      });
+    }
+
+    window.selectApplicant = (id) => {
+      selectedId = id;
+      const app = currentData.applicants.find((a) => a.id === id) || currentData.applicants[0];
+      renderApplicants();
+      renderMemo(app);
+      renderGraph(app);
+    };
+
+    // Controls
+    el("modeGraphBtn").onclick = () => { sortMode = "graph"; renderApplicants(); };
+    el("modeNaiveBtn").onclick = () => { sortMode = "naive"; renderApplicants(); };
+    el("anchorShockToggle").onchange = () => selectApplicant(selectedId);
+
+    el("toggleApiBtn").onclick = () => el("apiDrawer").classList.toggle("hidden");
+    el("saveApiBtn").onclick = () => {
+      liveApiUrl = el("apiUrlInput").value.trim();
+      if (liveApiUrl) {
+        el("apiStatusBadge").textContent = "Live Cloud Run";
+        el("apiStatusBadge").className = "font-bold text-emerald-600";
+        el("apiDrawer").classList.add("hidden");
+      }
+    };
+    el("resetMockBtn").onclick = () => {
+      liveApiUrl = "";
+      el("apiStatusBadge").textContent = "Mock Mode";
+      el("apiStatusBadge").className = "font-bold text-amber-600";
+      el("apiDrawer").classList.add("hidden");
+    };
+
+    el("runAnalysisBtn").onclick = async () => {
+      const corridor = el("corridorSelect").value;
+      const budget = Number(el("budgetInput").value) || 50000;
+      const shock = el("anchorShockToggle").checked;
+
+      if (!liveApiUrl) {
+        currentData.corridor = corridor;
+        currentData.budget = budget;
+        selectApplicant(selectedId);
+        return;
+      }
+
+      try {
+        el("runAnalysisBtn").textContent = "Running GQL...";
+        const res = await fetch(liveApiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ corridor, budget, anchor_shock: shock })
+        });
+        currentData = await res.json();
+        selectApplicant(currentData.applicants[0].id);
+      } catch (err) {
+        alert("Could not reach live agent endpoint: " + err.message);
+      } finally {
+        el("runAnalysisBtn").textContent = "Run Graph Analysis";
+      }
+    };
+
+    // Chat handling
+    function appendChat(role, text) {
+      const log = el("chatLog");
+      const div = document.createElement("div");
+      div.className = role === "user"
+        ? "bg-blue-600 text-white rounded-lg px-3 py-2 ml-8"
+        : "bg-white border border-slate-200 text-slate-800 rounded-lg px-3 py-2 mr-6";
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function sendQuestion(q) {
+      appendChat("user", q);
+      if (!liveApiUrl) {
+        setTimeout(() => {
+          appendChat("agent", "Mock Advisor: Marisol Florist has higher distress (0.89) but 0 downstream buyers. Bayside Roasters protects 11 businesses across 2 hops—3 of which are also losing weekday footfall from the anchor block shock.");
+        }, 300);
+        return;
+      }
+      try {
+        const chatUrl = liveApiUrl.replace(/\/analyze$/, "/chat");
+        const res = await fetch(chatUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q, applicant_id: selectedId, corridor: el("corridorSelect").value })
+        });
+        const data = await res.json();
+        appendChat("agent", data.reply || JSON.stringify(data));
+      } catch (err) {
+        appendChat("agent", "Error calling agent: " + err.message);
+      }
+    }
+
+    el("chatForm").onsubmit = (e) => {
+      e.preventDefault();
+      const q = el("chatInput").value.trim();
+      if (!q) return;
+      el("chatInput").value = "";
+      sendQuestion(q);
+    };
+
+    document.querySelectorAll(".quick-q").forEach((btn) => {
+      btn.onclick = () => sendQuestion(btn.dataset.q);
+    });
+
+    // Initial render
+    selectApplicant(selectedId);
+  </script>
+</body>
+</html>
