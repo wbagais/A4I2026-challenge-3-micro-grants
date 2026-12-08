@@ -76,12 +76,16 @@ class GrantFlow(BaseAgent):
         text = render.memo(p) if problems else draft
 
         cb = CallbackContext(ctx)
+        cb.state[SHOWN], cb.state[MEMO_TEXT] = p.version, text
+        yield self._event(ctx, cb, text)
+
+        # One event per chart, with no text: adk web draws an event's artifact in place of its text.
         for name, png in (("allocation", charts.allocation_png(p)), ("cascade", charts.cascade_png(p))):
+            cb = CallbackContext(ctx)
             await cb.save_artifact(
                 f"{name}_v{p.version}.png", types.Part.from_bytes(data=png, mime_type="image/png")
             )
-        cb.state[SHOWN], cb.state[MEMO_TEXT] = p.version, text
-        yield self._event(ctx, cb, text)
+            yield self._event(ctx, cb)
 
     async def _archive(self, ctx: InvocationContext, p: dict) -> Event:
         cb = CallbackContext(ctx)

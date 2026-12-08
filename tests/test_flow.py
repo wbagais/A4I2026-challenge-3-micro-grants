@@ -73,8 +73,15 @@ def test_proposal_shows_checked_memo_and_charts(runner):
         [_call("propose_grants", budget_usd=50000), types.Part(text="Here is my proposal.")],
         GOOD_MEMO,
     )
-    texts = _texts(_turn(runner, sid, "We have $50k"))
-    assert texts == ["Here is my proposal.", GOOD_MEMO]
+    events = _turn(runner, sid, "We have $50k")
+    assert _texts(events) == ["Here is my proposal.", GOOD_MEMO]
+    # The memo and each chart arrive in separate events: adk web hides text in an artifact event.
+    with_artifacts = [e for e in events if e.actions.artifact_delta]
+    assert [list(e.actions.artifact_delta) for e in with_artifacts] == [
+        ["allocation_v1.png"],
+        ["cascade_v1.png"],
+    ]
+    assert not any(e.content for e in with_artifacts)
     keys = asyncio.run(
         runner.artifact_service.list_artifact_keys(app_name="agent", user_id="u", session_id=sid)
     )
