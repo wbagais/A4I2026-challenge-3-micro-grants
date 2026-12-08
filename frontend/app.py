@@ -21,6 +21,11 @@ def serve_ui():
     return FileResponse("index.html")
 
 
+@app.get("/sf-hero.jpg")
+def serve_hero():
+    return FileResponse("sf-hero.jpg")
+
+
 @app.get("/api/candidates")
 def get_candidates():
     sql = f"""

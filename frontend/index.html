@@ -13,6 +13,35 @@
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
 
+  <!-- LANDING VIEW -->
+  <div id="landingView" class="fixed inset-0 z-50 flex items-center justify-center bg-cover bg-center" style="background-image: url('/sf-hero.jpg');">
+    <div class="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 max-w-2xl w-full mx-4 text-center text-white space-y-6">
+      <div class="inline-flex items-center gap-2.5 bg-white/10 border border-white/20 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        San Francisco Commercial Corridor Relief
+      </div>
+      <h1 class="text-5xl sm:text-6xl font-extrabold tracking-tight drop-shadow-md">
+        TheBayGrant<span class="text-emerald-400">IQ</span>
+      </h1>
+      <p class="text-sm sm:text-base text-slate-200 max-w-xl mx-auto leading-relaxed">
+        When a San Francisco small business closes, it doesn't fail alone. We trace <strong>local supply chains</strong> and <strong>daily worker footfall</strong> so scarce relief dollars protect the businesses that keep the whole neighborhood standing.
+      </p>
+      <form id="landingForm" class="flex flex-col sm:flex-row gap-2.5 max-w-xl mx-auto pt-2">
+        <input id="landingInput" type="text" required
+               placeholder="Enter your relief budget or question (e.g. Best businesses for $50,000)..."
+               class="flex-1 px-4 py-3.5 rounded-xl bg-white/95 text-slate-900 placeholder-slate-500 text-sm shadow-xl focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+        <button type="submit"
+                class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm px-6 py-3.5 rounded-xl shadow-xl transition whitespace-nowrap">
+          Analyze Corridor &rarr;
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- WORKBENCH VIEW (Hidden until landingForm submits) -->
+  <div id="workbenchView" class="hidden min-h-screen flex flex-col">
+
   <!-- Top Bar -->
   <header class="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
     <div class="flex items-center gap-3">
@@ -171,6 +200,7 @@
 
     </section>
   </main>
+  </div>
 
   <script>
     const el = (id) => document.getElementById(id);
@@ -442,6 +472,16 @@
         }
       } catch (_) {}
     })();
+
+    el("landingForm").onsubmit = (e) => {
+      e.preventDefault();
+      const q = el("landingInput").value.trim();
+      if (!q) return;
+      el("landingView").classList.add("hidden");
+      el("workbenchView").classList.remove("hidden");
+      google.maps.event.trigger(map, "resize");
+      sendQuestion(q);
+    };
 
     el("chatForm").onsubmit = (e) => {
       e.preventDefault();
