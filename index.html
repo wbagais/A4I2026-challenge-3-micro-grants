@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TheBayGrantIQ — Executive Grant Evaluation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCAbg2s5x-MkgdigaG10so8WxNvZuuxGCs"></script>
+  <style>
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    #cascadeMap { width: 100%; height: 280px; border-radius: 0.5rem; border: 1px solid #e2e8f0; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- LANDING VIEW -->
+  <div id="landingView" class="fixed inset-0 z-50 flex items-center justify-center bg-cover bg-center" style="background-image: url('/sf-hero.jpg');">
+    <div class="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 max-w-2xl w-full mx-4 text-center text-white space-y-6">
+      <div class="inline-flex items-center gap-2.5 bg-white/10 border border-white/20 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        San Francisco Commercial Corridor Relief
+      </div>
+      <h1 class="text-5xl sm:text-6xl font-extrabold tracking-tight drop-shadow-md">
+        TheBayGrant<span class="text-emerald-400">IQ</span>
+      </h1>
+      <p class="text-sm sm:text-base text-slate-200 max-w-xl mx-auto leading-relaxed">
+        When a San Francisco small business closes, it doesn't fail alone. We trace <strong>local supply chains</strong> and <strong>daily worker footfall</strong> so scarce relief dollars protect the businesses that keep the whole neighborhood standing.
+      </p>
+      <form id="landingForm" class="flex flex-col sm:flex-row gap-2.5 max-w-xl mx-auto pt-2">
+        <input id="landingInput" type="text" required
+               placeholder="Enter your relief budget or question (e.g. Best businesses for $50,000)..."
+               class="flex-1 px-4 py-3.5 rounded-xl bg-white/95 text-slate-900 placeholder-slate-500 text-sm shadow-xl focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+        <button type="submit"
+                class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm px-6 py-3.5 rounded-xl shadow-xl transition whitespace-nowrap">
+          Analyze Corridor &rarr;
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- WORKBENCH VIEW (Hidden until landingForm submits) -->
+  <div id="workbenchView" class="hidden min-h-screen flex flex-col">
+
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">IQ</div>
+      <div>
+        <h1 class="text-base font-extrabold tracking-tight text-slate-900">TheBayGrantIQ</h1>
+        <p class="text-[11px] text-slate-500">Castro / 18th St Corridor · BigQuery Property Graph + ADK Grant Advisor</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2.5 text-xs">
+      <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+        Market/Castro · $50,000 Pool
+      </span>
+      <button id="toggleApiBtn" class="border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium px-3 py-1.5 rounded-md">
+        Agent: <span id="apiStatusBadge" class="font-bold text-amber-600">Demo Mode</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Optional Live Cloud Run URL Drawer -->
+  <div id="apiDrawer" class="hidden bg-slate-900 text-slate-100 px-5 py-2.5 text-xs border-b border-slate-700">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center gap-2.5">
+      <span class="font-semibold text-slate-300">Cloud Run Agent URL:</span>
+      <input id="apiUrlInput" type="url" value="https://micro-grant-agent-520767609050.us-central1.run.app/run"
+             class="flex-1 min-w-[260px] bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-slate-100" />
+      <button id="saveApiBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded">Connect Live</button>
+      <button id="resetMockBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded">Use Demo Data</button>
+    </div>
+  </div>
+
+  <!-- Split Workbench: Left = Loan Officer Chat | Right = Executive Evaluation Table -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- LEFT SIDE: Loan Officer Chat Window (4 cols) -->
+    <section class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-[calc(100vh-96px)] min-h-[580px]">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Loan Officer Advisor</h2>
+          <p class="text-[11px] text-slate-500">Ask about cascades, SBA fragility, or runner-ups</p>
+        </div>
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500" title="Ready"></span>
+      </div>
+
+      <!-- Chat Messages -->
+      <div id="chatLog" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-slate-50/40">
+        <div class="bg-white border border-slate-200 rounded-lg p-3 text-slate-600 shadow-sm">
+          <div class="font-bold text-emerald-700 mb-1">TheBayGrantIQ Advisor</div>
+          Ready. Enter your relief budget, corridor, or question below.
+        </div>
+      </div>
+
+      <!-- Chat Input -->
+      <form id="chatForm" class="p-3 border-t border-slate-200 bg-white flex gap-2 rounded-b-xl">
+        <input id="chatInput" type="text" placeholder="Ask the Grant Advisor..."
+               class="flex-1 text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">
+          Send
+        </button>
+      </form>
+    </section>
+
+    <!-- RIGHT SIDE: Executive Grant Evaluation & Candidate Comparison (8 cols) -->
+    <section class="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-4 overflow-x-auto">
+
+      <div>
+        <!-- Executive Header -->
+        <div class="text-center border-b border-slate-200 pb-3 mb-3">
+          <h2 class="text-lg font-extrabold tracking-tight text-slate-900 uppercase">
+            Executive Grant Evaluation &amp; Candidate Comparison: Castro / 18th St Corridor
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Main Street Relief Track &bull; Total Pool: $50,000 &bull; Analysis of Multi-Hop Traversal &amp; Ecosystem Leverage
+          </p>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 mb-4 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div><span class="text-slate-500">Corridor:</span> <strong class="text-slate-900">Castro / 18th St</strong></div>
+          <div><span class="text-slate-500">Applicants:</span> <strong class="text-slate-900">11</strong></div>
+          <div><span class="text-slate-500">Funding Pool:</span> <strong class="text-slate-900">$50,000</strong></div>
+          <div><span class="text-slate-500">Scope:</span> <strong class="text-slate-900">2-Hop Traversal</strong></div>
+          <div><span class="text-slate-500">Recommended:</span> <strong class="text-emerald-700">$22,000</strong></div>
+          <div><span class="text-slate-500">Top Pick:</span> <strong class="text-slate-900">1432606-09-261</strong></div>
+          <div><span class="text-slate-500">Risk Reduction:</span> <strong class="text-emerald-700">-24 pp failure prob</strong></div>
+          <div><span class="text-slate-500">Remaining Pool:</span> <strong class="text-slate-900">$28,000</strong></div>
+        </div>
+
+        <!-- Interactive Street Cascade Map -->
+        <div class="mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
+            <span class="font-bold text-slate-900">Neighborhood Cascade Map <span id="mapTargetLabel" class="text-emerald-700 font-semibold">(Click any row below to trace its 2-hop impact)</span></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 mb-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-emerald-500 border-2 border-emerald-700 inline-block"></span>
+              <strong>Funded Business</strong>
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-amber-500 border-2 border-amber-700 inline-block"></span>
+              <span class="w-4 h-0.5 bg-emerald-500 inline-block"></span>
+              <strong>Downstream Buyer</strong> (buys from funded)
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-blue-500 border-2 border-blue-700 inline-block"></span>
+              <span class="w-4 h-0.5 bg-blue-600 inline-block"></span>
+              <strong>Upstream Supplier</strong> (sells to funded)
+            </span>
+          </div>
+          <div id="cascadeMap"></div>
+        </div>
+
+        <!-- Candidate Comparison Table -->
+        <div class="border border-slate-200 rounded-lg overflow-hidden">
+          <table class="w-full text-left border-collapse text-[11px] leading-relaxed">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 uppercase tracking-wider text-[10px]">
+                <th class="p-3 font-bold w-[21%]">Candidate / Status / Grant</th>
+                <th class="p-3 font-bold w-[21%]">Dimension 1: Multi-Hop Cascade Leverage</th>
+                <th class="p-3 font-bold w-[20%]">Dimension 2: Downstream SBA Loan Fragility</th>
+                <th class="p-3 font-bold w-[18%]">Dimension 3: Tract Need Context</th>
+                <th class="p-3 font-bold w-[20%]">Decision Summary &amp; Leverage Rationale</th>
+              </tr>
+            </thead>
+            <tbody id="candidateTableBody" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="5" class="p-8 text-center text-xs text-slate-400 italic">
+                  Ask TheBayGrantIQ Advisor on the left to evaluate businesses and populate this table.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Traversal Flow Pill + Methodology Footer -->
+      <div class="space-y-3">
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-center gap-2 text-xs">
+          <span class="font-bold text-slate-900 bg-white border border-slate-300 px-2.5 py-1 rounded">1432606-09-261</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="text-[11px] text-slate-600">Supplies (Modeled)</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="font-bold text-slate-900 bg-white border border-slate-300 px-2.5 py-1 rounded">B2B Local Suppliers</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="text-[11px] text-slate-600">DrawsFootfall (Modeled)</span>
+          <span class="text-slate-400">&rarr;</span>
+          <span class="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">Fragile Downstream Nodes ($340K SBA Exposure)</span>
+        </div>
+
+        <div class="text-[10px] text-slate-500 border-t border-slate-200 pt-2.5 leading-snug">
+          <strong class="text-slate-700 uppercase">Methodology &amp; Data Provenance Note:</strong>
+          <strong>[MODELED]</strong> Downstream B2B relationships (<code>Supplies</code>, <code>DrawsFootfall</code>) are based on BEA and LEHD input-output graph modeling.
+          <strong>[REAL RECORD]</strong> Candidate identity, SBA loans (<code>borrowed_from</code>, charge-offs), and tract demographics (ACS 5-Year) are verified real empirical records. No exact per-business headcount or commercial rent arrears are measured in this dataset.
+        </div>
+      </div>
+
+    </section>
+  </main>
+  </div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    let liveApiUrl = "";
+
+    el("toggleApiBtn").onclick = () => el("apiDrawer").classList.toggle("hidden");
+    el("saveApiBtn").onclick = () => {
+      liveApiUrl = el("apiUrlInput").value.trim();
+      if (liveApiUrl) {
+        el("apiStatusBadge").textContent = "Live Cloud Run";
+        el("apiStatusBadge").className = "font-bold text-emerald-600";
+        el("apiDrawer").classList.add("hidden");
+      }
+    };
+    el("resetMockBtn").onclick = () => {
+      liveApiUrl = "";
+      el("apiStatusBadge").textContent = "Demo Mode";
+      el("apiStatusBadge").className = "font-bold text-amber-600";
+      el("apiDrawer").classList.add("hidden");
+    };
+
+    function appendChat(role, text) {
+      const log = el("chatLog");
+      const div = document.createElement("div");
+      div.className = role === "user"
+        ? "bg-emerald-600 text-white rounded-lg px-3 py-2 ml-8 shadow-sm"
+        : "bg-white border border-slate-200 text-slate-800 rounded-lg px-3 py-2 mr-4 shadow-sm";
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    const DEMO_REPLIES = {
+      "why not": "4230 18th Management LLC has 18 direct connections, but they are low-fragility real estate nodes in an affluent tract (7.8% poverty, 0 SBA distress). Funding it yields zero systemic risk reduction—whereas Iggy's Burger Castro shields 14 vulnerable nodes holding $340K+ in SBA debt.",
+      "sba": "Downstream of Iggy's Burger Castro (1432606-09-261), 3 connected businesses carry active SBA loan fragility totaling $340K+. A $22,000 grant reduces estimated closure probability from 42% to 18% (-24 pp).",
+      "default": "Evaluation complete for Castro / 18th St ($50,000 pool): Top Pick is Iggy's Burger Castro ($22,000), leaving $28,000 in the pool. Runner-Up is Theatre Rhinoceros ($0, 1-hop cultural leaf)."
+    };
+
+    async function sendQuestion(q) {
+      appendChat("user", q);
+      const thinking = document.createElement("div");
+      thinking.className = "bg-white border border-slate-200 text-slate-500 italic rounded-lg px-3 py-2 mr-4 shadow-sm";
+      thinking.textContent = "Querying BigQuery Property Graph & Gemini...";
+      el("chatLog").appendChild(thinking);
+      el("chatLog").scrollTop = el("chatLog").scrollHeight;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: q })
+        });
+        const data = await res.json();
+        thinking.remove();
+        let reply = "";
+        if (Array.isArray(data)) {
+          const texts = data
+            .flatMap((ev) => ev?.content?.parts || [])
+            .map((p) => p?.text)
+            .filter(Boolean);
+          reply = texts.join("\n\n");
+        }
+        const finalReply = reply || data.reply || data.response || JSON.stringify(data);
+        appendChat("agent", finalReply);
+        updateTableFromAgentReply(finalReply);
+      } catch (err) {
+        thinking.remove();
+        appendChat("agent", "Could not reach /api/chat (" + err.message + ").");
+      }
+    }
+
+    function updateTableFromAgentReply(text) {
+      if (!text || text.length < 30) return;
+      const tbody = el("candidateTableBody");
+      const fundedSection = (text.split(/##\s*Not funded/i)[0] || text);
+      const notFundedSection = (text.split(/##\s*Not funded/i)[1] || "");
+
+      const rows = [];
+      const recRegex = /\*\*([^*]+)\*\*\s*(?:\(([^)]+)\))?\s*:\s*\$([0-9,]+)\.\s*([^*\n]+)/g;
+      let m;
+      while ((m = recRegex.exec(fundedSection)) !== null) {
+        rows.push({
+          name: m[1].trim(),
+          address: m[2] ? m[2].trim() : "Market/Castro",
+          amount: m[3],
+          detail: m[4].trim(),
+          funded: true
+        });
+      }
+
+      const nfRegex = /\*\*([^*]+)\*\*\s*(?:\(([^)]+)\))?/g;
+      while ((m = nfRegex.exec(notFundedSection)) !== null) {
+        const name = m[1].trim();
+        if (!rows.some((r) => r.name === name)) {
+          rows.push({
+            name,
+            address: m[2] ? m[2].trim() : "Market/Castro",
+            amount: "0",
+            detail: "Passed over by Agent (budget limit or lower leverage).",
+            funded: false
+          });
+        }
+      }
+
+      if (!rows.length) return;
+      tbody.innerHTML = rows.map((r) => `
+        <tr onclick="showBusinessOnMap(null, '${r.name.replace(/'/g, "\\'")}')" class="cursor-pointer ${r.funded ? 'bg-emerald-50/40 ring-2 ring-inset ring-emerald-500' : 'bg-white hover:bg-slate-50/70'}">
+          <td class="p-3 align-top">
+            <div class="text-[10px] font-extrabold uppercase ${r.funded ? 'text-emerald-700' : 'text-slate-500'} mb-1">
+              ${r.funded ? 'Recommended by Agent' : 'Not Funded - Evaluated'}
+            </div>
+            <div class="font-bold text-slate-900 text-xs">${r.name}</div>
+            <div class="text-slate-500 mb-2">${r.address}</div>
+            ${r.funded ? `<span class="inline-block bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-md text-[11px] shadow-sm">$${r.amount} Recommended</span>` : '<div class="font-bold text-slate-800">$0 Allocation</div>'}
+          </td>
+          <td class="p-3 align-top text-slate-700" colspan="3">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-bold text-slate-900">Agent Graph Traversal &amp; Rationale</span>
+              ${(() => {
+                const m = r.detail.match(/(\d+)\s+buyers/i);
+                return m ? `<span class="bg-blue-100 text-blue-800 font-extrabold px-2 py-0.5 rounded-full text-[11px]">${m[1]} Buyers Supplied</span>` : '';
+              })()}
+            </div>
+            ${r.detail}
+          </td>
+          <td class="p-3 align-top text-slate-700">
+            <div class="font-bold ${r.funded ? 'text-emerald-800' : 'text-slate-900'} mb-1">${r.funded ? 'SELECTED ($' + r.amount + ')' : 'PASSED OVER ($0)'}</div>
+            <span class="text-[10px] font-semibold text-emerald-700 underline">Click row to view on map &rarr;</span>
+          </td>
+        </tr>
+      `).join("");
+
+      // Auto-plot the #1 recommended business on the map
+      google.maps.event.trigger(map, "resize");
+      showBusinessOnMap(null, rows[0].name);
+    }
+
+    // Initialize Google Map centered on Market/Castro
+    const map = new google.maps.Map(el("cascadeMap"), {
+      center: { lat: 37.7625, lng: -122.435 },
+      zoom: 15,
+      mapTypeControl: false,
+      streetViewControl: false
+    });
+    let mapMarkers = [];
+    let mapLines = [];
+    const infoWindow = new google.maps.InfoWindow();
+
+    function clearMap() {
+      mapMarkers.forEach((m) => m.setMap(null));
+      mapLines.forEach((l) => l.setMap(null));
+      mapMarkers = [];
+      mapLines = [];
+    }
+
+    window.showBusinessOnMap = async (bizId, bizName) => {
+      el("mapTargetLabel").textContent = "— Tracing 2-hop cascade for: " + bizName;
+      clearMap();
+      try {
+        const url = bizId
+          ? "/api/cascade/" + encodeURIComponent(bizId)
+          : "/api/cascade-by-name/" + encodeURIComponent(bizName);
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data.edges || !data.edges.length) return;
+        const s = data.edges[0];
+        const seedPt = { lat: Number(s.seed_lat), lng: Number(s.seed_lon) };
+
+        const seedMarker = new google.maps.Marker({
+          position: seedPt,
+          map,
+          title: s.seed_name,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 10,
+            fillColor: "#10b981",
+            fillOpacity: 1,
+            strokeColor: "#047857",
+            strokeWeight: 2
+          }
+        });
+        seedMarker.addListener("click", () => {
+          infoWindow.setContent(`<strong>${s.seed_name}</strong><br/><span style="color:#047857;font-weight:700">SELECTED GRANT</span>`);
+          infoWindow.open(map, seedMarker);
+        });
+        mapMarkers.push(seedMarker);
+
+        data.edges.forEach((e) => {
+          const tPt = { lat: Number(e.target_lat), lng: Number(e.target_lon) };
+          const isUp = e.direction === "upstream";
+          const line = new google.maps.Polyline({
+            path: [seedPt, tPt],
+            geodesic: true,
+            strokeColor: isUp ? "#2563eb" : "#10b981",
+            strokeOpacity: 0.75,
+            strokeWeight: 2.5,
+            map
+          });
+          mapLines.push(line);
+
+          const marker = new google.maps.Marker({
+            position: tPt,
+            map,
+            title: e.target_name,
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 7,
+              fillColor: isUp ? "#3b82f6" : "#f59e0b",
+              fillOpacity: 0.95,
+              strokeColor: isUp ? "#1d4ed8" : "#b45309",
+              strokeWeight: 2
+            }
+          });
+          marker.addListener("click", () => {
+            infoWindow.setContent(
+              `<strong>${e.target_name}</strong><br/><span style="color:${isUp ? '#1d4ed8' : '#b45309'};font-weight:700">${isUp ? 'UPSTREAM SUPPLIER' : 'DOWNSTREAM BUYER'}</span><br/>${e.target_addr || ""}`
+            );
+            infoWindow.open(map, marker);
+          });
+          mapMarkers.push(marker);
+        });
+        map.setCenter(seedPt);
+        map.setZoom(15);
+      } catch (_) {}
+    };
+
+    // Verify live BigQuery connection on load (keep table empty until Agent replies)
+    (async function loadLiveBQ() {
+      try {
+        const res = await fetch("/api/candidates");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.candidates && data.candidates.length) {
+          el("apiStatusBadge").textContent = "Live BigQuery + Cloud Run";
+          el("apiStatusBadge").className = "font-bold text-emerald-600";
+        }
+      } catch (_) {}
+    })();
+
+    el("landingForm").onsubmit = (e) => {
+      e.preventDefault();
+      const q = el("landingInput").value.trim();
+      if (!q) return;
+      el("landingView").classList.add("hidden");
+      el("workbenchView").classList.remove("hidden");
+      google.maps.event.trigger(map, "resize");
+      sendQuestion(q);
+    };
+
+    el("chatForm").onsubmit = (e) => {
+      e.preventDefault();
+      const q = el("chatInput").value.trim();
+      if (!q) return;
+      el("chatInput").value = "";
+      sendQuestion(q);
+    };
+
+    document.querySelectorAll(".quick-q").forEach((btn) => {
+      btn.onclick = () => sendQuestion(btn.dataset.q);
+    });
+  </script>
+</body>
+</html>
