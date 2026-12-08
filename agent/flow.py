@@ -68,7 +68,7 @@ class GrantFlow(BaseAgent):
         problems = render.verify(draft, p) if draft else ["empty memo"]
         if problems:
             log.warning("memo writer output rejected (%s); showing the code memo", "; ".join(problems))
-        text = render.memo(p) if problems else draft
+        text = render.finish(render.memo(p) if problems else draft, p)
 
         cb = CallbackContext(ctx)
         cb.state[SHOWN], cb.state[MEMO_TEXT] = p.version, text

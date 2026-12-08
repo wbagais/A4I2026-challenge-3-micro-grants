@@ -23,7 +23,8 @@ How a turn runs:
 2. On a **new proposal**, `GrantFlow` (code) draws two charts as artifacts and asks **memo_writer**
    (LLM, no tools) to write the memo from a trimmed brief. Code checks the memo: every grant name
    and dollar amount must match, and no other dollar figures may appear; otherwise the code memo
-   is shown instead. Last comes an **Approve / Reject** card for that version.
+   is shown instead. Code then adds one suggested follow-up above the decision line ("Why not
+   <the unfunded business exposing the most>?"). Last comes an **Approve / Reject** card.
 3. **Deciding.** A click on the card comes back as a function response, and `GrantFlow` records
    it in code (no LLM). Typing *"accept"* or *"decline because …"* goes through the advisor's
    `respond_to_proposal`. Both call `tools.decide`, which writes a row to `a4i_econ.grant_decisions`

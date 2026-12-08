@@ -131,6 +131,37 @@ def verify(text: str, p: Proposal) -> list[str]:
     return problems
 
 
+def suggested_question(p: Proposal) -> str | None:
+    """One follow-up worth asking: why the most surprising unfunded candidate got nothing.
+
+    Surprising: it exposes at least as many businesses as a grantee. Otherwise the runner-up, else
+    the unfunded one exposing the most. None when everyone or no one was funded.
+    """
+    unfunded = [r for r in p.ranking if not r["amount_usd"]]
+    funded = [r["exposed"] for r in p.ranking if r["amount_usd"]]
+    if not unfunded or not funded:
+        return None
+    surprising = [r for r in unfunded if r["exposed"] >= min(funded)]
+    if surprising:
+        name = max(surprising, key=lambda r: r["exposed"])["name"]
+    elif p.runner_up:
+        name = p.runner_up.name
+    else:
+        name = max(unfunded, key=lambda r: r["exposed"])["name"]
+    return f'Want to know why a business wasn\'t funded? Try: *"Why not {name}?"*'
+
+
+def finish(text: str, p: Proposal) -> str:
+    """Add the suggested question just above the Approve / Reject line, whoever wrote the memo."""
+    question = suggested_question(p)
+    if not question or question in text:
+        return text
+    body = text.rstrip()
+    if body.endswith(ASK):
+        return f"{body[: -len(ASK)].rstrip()}\n\n{question}\n\n{ASK}"
+    return f"{body}\n\n{question}"
+
+
 def card_title(p: Proposal) -> str:
     """adk web shows the card as "Allow <this>?"."""
     return f"these grants (proposal v{p.version})"

@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from core.proposal import propose
-from core.render import ASK, FOOTER, brief, memo, verify
+from core.render import ASK, FOOTER, brief, finish, memo, suggested_question, verify
 from test_proposal import _seller
 from test_scoring import BAKERY, HUB, LEAF
 
@@ -54,3 +54,26 @@ def test_brief_has_display_amounts_and_no_scores():
         b["grant_limits"]["who_set_them"]
         == "$10,000 to $25,000 per business (placeholders, not program rules)"
     )
+
+
+def test_suggestion_names_a_broad_reach_unfunded_business():
+    big = _seller("big", "Big Overlap", ["a", "b", "c", "d", "e"], intensity=0.05)
+    p = propose([BAKERY, big], budget_usd=25_000)  # one grant only: Big Overlap goes unfunded
+    assert [r["name"] for r in p.ranking if not r["amount_usd"]] == ["Big Overlap"]
+    assert (
+        suggested_question(p) == 'Want to know why a business wasn\'t funded? Try: *"Why not Big Overlap?"*'
+    )
+
+
+def test_suggestion_falls_back_to_runner_up_and_sits_above_the_decision_line():
+    p = propose([BAKERY, HUB], budget_usd=50_000)  # Wholesaler exposes nothing, but is runner-up
+    question = suggested_question(p)
+    assert "Why not Wholesaler?" in question
+    text = finish(memo(p), p)
+    assert text.endswith(f"{question}\n\n{ASK}")
+    assert finish(text, p) == text  # added once only
+
+
+def test_no_suggestion_when_everyone_is_funded():
+    p = propose([BAKERY], budget_usd=50_000)
+    assert suggested_question(p) is None and finish("memo", p) == "memo"
