@@ -63,6 +63,7 @@ class Proposal(BaseModel):
     version: int = 1
     status: Literal["proposed", "accepted", "declined"] = "proposed"
     decline_reason: str | None = None
+    decision_id: str | None = None  # row in the grant_decisions table, once accepted or declined
     budget_usd: float
     allocated_usd: float
     grants: list[Grant]
@@ -78,13 +79,18 @@ class Proposal(BaseModel):
     sources: list[dict] = []  # the database queries behind this proposal: query, job_id, location, ...
 
 
-def propose(applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT) -> Proposal:
+def propose(
+    applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT, max_grants: int | None = None
+) -> Proposal:
     """Fund applicants greedily by the reach each adds beyond earlier grants, within the budget."""
     ranking = sorted((score(a, w) for a in applicants), key=lambda s: s["score"], reverse=True)
     grants, chosen, covered, left = [], [], frozenset(), budget_usd
     remaining = list(applicants)
     reason = None
     while remaining:
+        if max_grants is not None and len(grants) >= max_grants:
+            reason = f"Limited to {max_grants} grant(s) as requested."
+            break
         if left < BASE_GRANT:
             reason = f"${left:,.0f} left is below the ${BASE_GRANT:,} minimum grant." if left else None
             break
@@ -105,7 +111,7 @@ def propose(applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT
     funded = {g.business_id: g for g in grants}
     for r in ranking:
         r["amount_usd"] = funded[r["business_id"]].amount_usd if r["business_id"] in funded else 0
-        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w)
+        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w, len(grants) == max_grants)
     nodes, edges = _cascade(chosen)
     sens = _sensitivity(applicants, w)
     return Proposal(
@@ -146,7 +152,9 @@ def why_not(best: dict, runner: dict) -> str:
     return "; ".join(gaps) or "lower overall score"
 
 
-def _note(row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[str], w: Weights) -> str:
+def _note(
+    row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[str], w: Weights, at_limit: bool
+) -> str:
     """One phrase on why this applicant was or was not funded."""
     if a.business_id in funded:
         g = funded[a.business_id]
@@ -156,7 +164,7 @@ def _note(row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[
         return f"exposes too little (reach {row['reach']:.3g} < {MIN_GAIN:g})"
     if score(a, w, covered)["reach"] < MIN_GAIN:
         return "its exposure overlaps businesses the grants already protect"
-    return "budget used up"
+    return "grant limit reached" if at_limit else "budget used up"
 
 
 def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Grant:

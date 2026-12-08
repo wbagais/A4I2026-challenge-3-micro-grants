@@ -6,17 +6,26 @@ whether the officer accepts or declines the proposal.
 
 ```
 agent/
-  agent.py      root_agent: one LlmAgent + memo callback   (ADK entry point)
-  prompts.py    its instruction
+  agent.py      root_agent = GrantFlow: advisor + memo_writer   (ADK entry point)
+  prompts.py    ADVISOR and MEMO instructions
   tools.py      find_candidates, trace_cascade, propose_grants, respond_to_proposal
-  core/         pure logic, no I/O: scoring.py, proposal.py (Proposal schema), render.py (memo)
+  core/         pure logic, no I/O: scoring.py, proposal.py (Proposal schema),
+                render.py (code memo, memo brief, memo check), charts.py (PNG charts)
   data/         BigQuery: queries.py (all SQL/GQL), bq.py (client), mcp.py (managed MCP server)
 ```
 Imports point one way: `core/` and `data/` never import each other or the files above them.
 
-The latest proposal is saved as JSON in session state under `proposal`, for a UI to draw. It holds
-the grants, the ranking, the cascade nodes and edges, the sensitivity results and the status
-(`proposed` / `accepted` / `declined`).
+How a turn runs:
+1. **advisor** (LLM + tools + BigQuery MCP) answers. `propose_grants` saves the proposal as JSON in
+   session state under `proposal`: grants, ranking, cascade nodes and edges, sensitivity, the
+   BigQuery jobs behind it, and the status.
+2. On a **new proposal**, `GrantFlow` (code) draws two charts as artifacts and asks **memo_writer**
+   (LLM, no tools) to write the memo from a trimmed brief. Code checks the memo: every grant name
+   and dollar amount must match, and no other dollar figures may appear; otherwise the code memo
+   is shown instead.
+3. **Accept / decline** (`respond_to_proposal`) writes a row to `a4i_econ.grant_decisions` first;
+   only then does the status change. Every version and decision is also kept in `history`. An
+   accepted proposal is locked, and its memo is saved as `decision_v<n>.md`.
 
 ## Run it
 

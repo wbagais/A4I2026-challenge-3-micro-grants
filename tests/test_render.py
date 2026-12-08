@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from core.proposal import propose
-from core.render import FOOTER, memo
+from core.render import FOOTER, brief, memo, verify
 from test_proposal import _seller
 from test_scoring import BAKERY, HUB, LEAF
 
@@ -30,3 +30,22 @@ def test_data_gaps_fold_into_one_line():
     sba = "no SBA record (distress unknown, not zero) for 3 of 4 applicants"
     tract = "no tract data (need counted as 0) for 3 of 4 applicants"
     assert gap_lines == [f"- Data gaps: {sba}; {tract}"]
+
+
+def test_verify_accepts_exact_names_and_amounts():
+    p = propose([BAKERY, HUB], budget_usd=50_000)
+    assert verify("Fund **Bakery**: $25,000 of $50,000 ($25,000 left).", p) == []
+
+
+def test_verify_flags_wrong_missing_and_invented_amounts():
+    p = propose([BAKERY, HUB], budget_usd=50_000)
+    assert verify("Fund Bakery: $26,000.", p) == ["missing amount for Bakery", "unknown amount $26,000"]
+    assert verify("Fund it: $25,000", p) == ["missing grant Bakery"]
+    assert "unknown amount $50" in verify("Bakery $25,000, about $50k", p)
+
+
+def test_brief_has_display_amounts_and_no_scores():
+    b = brief(propose([BAKERY, HUB], budget_usd=50_000))
+    assert b["grants"][0]["amount"] == "$25,000" and b["unallocated"] == "$25,000"
+    assert b["grants"][0]["cascade_example"] == "Bakery → Cafe → Catering"
+    assert "score" not in str(b)

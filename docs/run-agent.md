@@ -15,7 +15,7 @@ From the repo root:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -q google-adk google-cloud-bigquery mcp pytest
+pip install -q google-adk google-cloud-bigquery mcp matplotlib pytest
 ```
 
 Sign in, and let local code use your credentials:
@@ -65,9 +65,10 @@ adk web            # browser at http://127.0.0.1:8000, pick "agent", start a new
 adk run agent      # or in the terminal; type exit to quit
 ```
 
-Try: *"We have $50,000. Who should we fund?"* → memo → *"Why not the runner-up?"* →
-*"Decline, exclude <name>"* → revised memo → *"Accept"*. In `adk web`, the **State** tab shows
-`proposal`; its `status` changes to `accepted` at the end.
+Try: *"We have $50,000. Who should we fund?"* → memo and two charts → *"Why not the runner-up?"* →
+*"Decline, exclude <name>"* → revised memo → *"Accept"* → confirmation with a decision ID.
+In `adk web`, the **State** tab shows `proposal` and `history`, and the **Artifacts** tab the charts
+and the approved memo (`decision_v<n>.md`).
 
 In a new terminal, run `source .venv/bin/activate` again before `adk`.
 
@@ -88,6 +89,17 @@ LIMIT 50
 Or open one job: `bq show -j --location=US <job_id>` shows its exact query text. The BigQuery MCP
 tools run their own, unlabeled jobs; see their calls in the `adk web` Events panel.
 
+## See the recorded decisions
+
+Every accept and decline adds a row to `a4i_econ.grant_decisions` (created on first use, never
+updated):
+
+```sql
+SELECT decided_at, version, status, decline_reason, allocated_usd, decision_id
+FROM a4i_econ.grant_decisions
+ORDER BY decided_at DESC
+```
+
 ## Troubleshooting
 
 | You see | Fix |
@@ -97,6 +109,7 @@ tools run their own, unlabeled jobs; see their calls in the `adk web` Events pan
 | `No API key was provided` | `agent/.env` is missing or lacks `GOOGLE_GENAI_USE_VERTEXAI=TRUE` |
 | `Permission denied on resource project YOUR_PROJECT_ID` | The placeholder is still in `agent/.env`: put your project ID |
 | `Could not resolve project using application default credentials` | `GOOGLE_CLOUD_PROJECT` is empty, or run `gcloud auth application-default login` |
+| Accept fails with `Access Denied` | Your account cannot create tables in `a4i_econ`; the decision was not recorded |
 | `name '…' is not defined` in `agent.py` | The file was edited by accident: `git checkout -- agent/agent.py` |
 
 ## Running in Cloud Shell instead

@@ -53,3 +53,39 @@ def test_revision_reuses_cached_jobs(monkeypatch):
     tools.propose_grants(30_000, tool_context=ctx, applicant_ids=["A"])
     assert ctx.state["proposal"]["version"] == 2
     assert ctx.state["proposal"]["sources"][0]["job_id"] == "job_cascade-downstream"
+
+
+def test_decline_is_recorded_then_accept_locks(monkeypatch):
+    writes = []
+    monkeypatch.setattr(
+        tools.bq, "run", lambda name, sql, **p: (writes.append(p), _fake_run(name, sql, **p))[1]
+    )
+    ctx = SimpleNamespace(state={})
+    tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"])
+    assert (
+        tools.respond_to_proposal(False, tool_context=ctx, reason="too concentrated")["status"] == "declined"
+    )
+    tools.propose_grants(30_000, tool_context=ctx, applicant_ids=["A"], max_grants=1)
+    tools.respond_to_proposal(True, tool_context=ctx)
+    decisions = [w for w in writes if "decision_id" in w]
+    assert [(d["version"], d["status"], d["decline_reason"]) for d in decisions] == [
+        (1, "declined", "too concentrated"),
+        (2, "accepted", ""),
+    ]
+    assert decisions[0]["source_job_ids"][0] == "job_cascade-downstream"
+    assert [h["status"] for h in ctx.state["history"]] == ["proposed", "declined", "proposed", "accepted"]
+    assert "error" in tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"])
+    assert tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"], new_round=True)["version"] == 3
+
+
+def test_failed_write_leaves_proposal_undecided(monkeypatch):
+    def failing(name, sql, **p):
+        if name == "record-decision":
+            raise RuntimeError("Access Denied: create table")
+        return _fake_run(name, sql, **p)
+
+    monkeypatch.setattr(tools.bq, "run", failing)
+    ctx = SimpleNamespace(state={})
+    tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"])
+    assert "Access Denied" in tools.respond_to_proposal(True, tool_context=ctx)["error"]
+    assert ctx.state["proposal"]["status"] == "proposed"

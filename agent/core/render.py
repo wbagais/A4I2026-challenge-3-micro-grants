@@ -1,6 +1,13 @@
-"""Render a Proposal as a short markdown memo for the chat. Pure Python, no I/O."""
+"""Proposal -> text: the code memo (fallback), the brief the memo LLM writes from, and the memo check.
+
+Pure Python, no I/O.
+"""
+
+import re
 
 from .proposal import Proposal
+
+_MONEY = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)")
 
 FOOTER = (
     "_A grant lowers a business's chance of failing; it does not guarantee survival. Supplies edges "
@@ -57,3 +64,51 @@ def _hubs(p: Proposal) -> str:
 def _gap(gap: str, names: list[str], total: int) -> str:
     who = ", ".join(names) if len(names) <= 2 else f"{len(names)} of {total} applicants"
     return f"{gap} for {who}"
+
+
+def brief(p: Proposal, previous: dict | None = None) -> dict:
+    """What the memo LLM may say, already in display form: amounts as text, no scores or weights."""
+    grants = {g.business_id: g for g in p.grants}
+    return {
+        "version": p.version,
+        "budget": f"${p.budget_usd:,.0f}",
+        "allocated": f"${p.allocated_usd:,.0f}",
+        "unallocated": f"${p.budget_usd - p.allocated_usd:,.0f}",
+        "grants": [
+            {
+                "name": g.name,
+                "address": g.address,
+                "amount": f"${g.amount_usd:,.0f}",
+                "buyers_protected": g.protects["downstream"],
+                "suppliers_protected": g.protects["upstream"],
+                "fragile_protected": g.protects["fragile"],
+                "cascade_example": " → ".join(g.top_path),
+            }
+            for g in p.grants
+        ],
+        "not_funded": [
+            {"name": r["name"], "businesses_exposed": r["exposed"], "why": r["note"]}
+            for r in p.ranking
+            if r["business_id"] not in grants
+        ],
+        "runner_up": p.runner_up and {"name": p.runner_up.name, "close_call": p.runner_up.close_call},
+        "note": p.reason,
+        "robust": p.robust,
+        "sensitive_to": [s.assumption for s in p.sensitivity if s.changes_top],
+        "data_gaps": p.data_gaps,
+        "previous_version": previous,
+    }
+
+
+def verify(text: str, p: Proposal) -> list[str]:
+    """Problems that make a written memo unsafe to show: missing grants or unknown dollar amounts."""
+    allowed = {round(x) for x in (p.budget_usd, p.allocated_usd, p.budget_usd - p.allocated_usd)}
+    allowed |= {round(g.amount_usd) for g in p.grants}
+    problems = [f"missing grant {g.name}" for g in p.grants if g.name not in text]
+    problems += [f"missing amount for {g.name}" for g in p.grants if f"${g.amount_usd:,.0f}" not in text]
+    problems += [
+        f"unknown amount ${m}"
+        for m in _MONEY.findall(text)
+        if round(float(m.replace(",", ""))) not in allowed
+    ]
+    return problems

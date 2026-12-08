@@ -1,7 +1,10 @@
 """ADK function tools: check input, fetch from BigQuery (cached per session), call core, write state."""
 
+import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import wraps
+from uuid import uuid4
 
 from google.adk.tools import ToolContext
 
@@ -13,6 +16,7 @@ HOPS = 2  # three hops saturates the corridor (notebook trap #6)
 SHORTLIST = 5  # candidates scored when the officer names no applicants
 APPLICANTS = "applicants"  # state key: raw BigQuery facts per applicant
 PROPOSAL = "proposal"  # state key: the latest Proposal, as JSON
+HISTORY = "history"  # state key: a snapshot of every version and decision, oldest first
 
 
 def _tool(fn: Callable[..., dict]) -> Callable[..., dict]:
@@ -58,10 +62,19 @@ def propose_grants(
     tool_context: ToolContext,
     applicant_ids: list[str] | None = None,
     exclude_ids: list[str] | None = None,
+    max_grants: int | None = None,
+    new_round: bool = False,
 ) -> dict:
-    """Propose grants within the budget. Without applicant_ids, uses the top candidates."""
+    """Propose grants within the budget. Without applicant_ids, uses the top candidates.
+
+    max_grants caps how many businesses are funded. new_round must be true to propose again
+    after the officer accepted a proposal.
+    """
     if budget_usd <= 0:
         raise ValueError("budget_usd must be positive")
+    previous = tool_context.state.get(PROPOSAL)
+    if previous and previous["status"] == "accepted" and not new_round:
+        raise ValueError(f"v{previous['version']} was accepted; ask the officer before starting a new round")
     sources = []
     if not applicant_ids:
         rows, source = _candidates()
@@ -69,23 +82,65 @@ def propose_grants(
     ids = [i for i in applicant_ids if i not in set(exclude_ids or [])]
     if not ids:
         raise ValueError("no applicants left to score")
-    p = proposal.propose([_applicant(i, tool_context) for i in ids], budget_usd)
-    previous = tool_context.state.get(PROPOSAL)
+    p = proposal.propose([_applicant(i, tool_context) for i in ids], budget_usd, max_grants=max_grants)
     p.version = previous["version"] + 1 if previous else 1
     p.sources = sources + [s for i in ids for s in tool_context.state[APPLICANTS][i].get("sources", [])]
     tool_context.state[PROPOSAL] = p.model_dump()
+    _remember(tool_context, tool_context.state[PROPOSAL])
     return p.model_dump(exclude={"nodes", "edges"})
 
 
 @_tool
 def respond_to_proposal(accept: bool, tool_context: ToolContext, reason: str = "") -> dict:
-    """Record the officer's decision on the latest proposal."""
+    """Record the officer's decision on the latest proposal, in the session and in BigQuery."""
     p = tool_context.state.get(PROPOSAL)
     if not p:
         raise ValueError("there is no proposal yet")
-    status = "accepted" if accept else "declined"
-    tool_context.state[PROPOSAL] = {**p, "status": status, "decline_reason": None if accept else reason}
-    return {"version": p["version"], "status": status}
+    if p["status"] != "proposed":
+        raise ValueError(f"v{p['version']} is already {p['status']}")
+    status, decision_id = ("accepted" if accept else "declined"), str(uuid4())
+    bq.run(  # written first: if this fails, the decision is not recorded anywhere
+        "record-decision",
+        queries.RECORD_DECISION,
+        decision_id=decision_id,
+        session_id=getattr(getattr(tool_context, "session", None), "id", ""),
+        version=p["version"],
+        status=status,
+        decline_reason="" if accept else reason,
+        budget_usd=float(p["budget_usd"]),
+        allocated_usd=float(p["allocated_usd"]),
+        grants=json.dumps(p["grants"]),
+        proposal=json.dumps(p),
+        source_job_ids=[s["job_id"] for s in p.get("sources", [])],
+    )
+    decided = {
+        **p,
+        "status": status,
+        "decline_reason": None if accept else reason,
+        "decision_id": decision_id,
+    }
+    tool_context.state[PROPOSAL] = decided
+    _remember(tool_context, decided)
+    return {
+        "version": p["version"],
+        "status": status,
+        "decision_id": decision_id,
+        "grants": [{"name": g["name"], "amount_usd": g["amount_usd"]} for g in p["grants"]],
+        "allocated_usd": p["allocated_usd"],
+    }
+
+
+def _remember(tool_context: ToolContext, p: dict) -> None:
+    """Append a snapshot of this version to the session history."""
+    snapshot = {
+        "version": p["version"],
+        "status": p["status"],
+        "decline_reason": p.get("decline_reason"),
+        "decision_id": p.get("decision_id"),
+        "grants": [{"name": g["name"], "amount_usd": g["amount_usd"]} for g in p["grants"]],
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    tool_context.state[HISTORY] = [*tool_context.state.get(HISTORY, []), snapshot]
 
 
 def _candidates(min_exposed: int = 5, max_exposed: int = 25) -> tuple[list[dict], dict]:

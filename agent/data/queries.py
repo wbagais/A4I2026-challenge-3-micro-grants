@@ -70,3 +70,19 @@ MATCH (e:{EMPLOYER})-[f:{FOOTFALL}]->(b:{BUSINESS})
 WHERE b.business_id IN UNNEST(@ids)
 RETURN b.business_id AS business_id, SUM(f.worker_share * e.jobs) AS workers_nearby
 """
+
+DECISIONS = f"{DATASET}.grant_decisions"
+
+# One script: create the append-only decision log on first use, then add one row.
+RECORD_DECISION = f"""
+CREATE TABLE IF NOT EXISTS `{DECISIONS}` (
+  decision_id STRING, session_id STRING, version INT64, status STRING, decline_reason STRING,
+  budget_usd FLOAT64, allocated_usd FLOAT64, grants JSON, proposal JSON,
+  source_job_ids ARRAY<STRING>, decided_at TIMESTAMP
+);
+INSERT INTO `{DECISIONS}` VALUES (
+  @decision_id, @session_id, @version, @status, NULLIF(@decline_reason, ''),
+  @budget_usd, @allocated_usd, PARSE_JSON(@grants), PARSE_JSON(@proposal),
+  @source_job_ids, CURRENT_TIMESTAMP()
+);
+"""
