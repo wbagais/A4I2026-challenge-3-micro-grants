@@ -359,7 +359,14 @@
             ${r.funded ? `<span class="inline-block bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-md text-[11px] shadow-sm">$${r.amount} Recommended</span>` : '<div class="font-bold text-slate-800">$0 Allocation</div>'}
           </td>
           <td class="p-3 align-top text-slate-700" colspan="3">
-            <div class="font-bold text-slate-900 mb-1">Agent Graph Traversal &amp; Rationale:</div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-bold text-slate-900">Agent Graph Traversal &amp; Rationale</span>
+              ${(() => {
+                const nums = r.detail.match(/(\d+)\s+buyers\s+and\s+(\d+)\s+suppliers/i);
+                const total = nums ? (Number(nums[1]) + Number(nums[2])) : null;
+                return total ? `<span class="bg-blue-100 text-blue-800 font-extrabold px-2 py-0.5 rounded-full text-[11px]">${total} Businesses Affected</span>` : '';
+              })()}
+            </div>
             ${r.detail}
           </td>
           <td class="p-3 align-top text-slate-700">
