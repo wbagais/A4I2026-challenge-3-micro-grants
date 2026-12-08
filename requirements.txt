@@ -1,4 +1,3 @@
-fastapi
-uvicorn
-google-cloud-bigquery
-httpx
+# Local development: the agent's runtime dependencies plus the test runner.
+-r agent/requirements.txt
+pytest>=9.2
