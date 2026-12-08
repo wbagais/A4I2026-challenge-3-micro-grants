@@ -14,6 +14,7 @@ def test_memo_is_short_and_asks_for_decision():
     assert "- Cascade via Bakery (modeled Supplies): Bakery → Cafe (0.12) → Catering (0.1)" in text
     assert "Runner-up: Wholesaler" in text and "Robust" in text and FOOTER in text
     assert "Broad reach" not in text
+    assert "- Grant limits: $10,000 to $25,000 per business (placeholders, not program rules)" in text
     assert text.endswith("Accept or decline? If you decline, tell me what to change.")
 
 
@@ -34,7 +35,7 @@ def test_data_gaps_fold_into_one_line():
 
 def test_verify_accepts_exact_names_and_amounts():
     p = propose([BAKERY, HUB], budget_usd=50_000)
-    assert verify("Fund **Bakery**: $25,000 of $50,000 ($25,000 left).", p) == []
+    assert verify("Fund **Bakery**: $25,000 of $50,000 ($25,000 left), limits $10,000 to $25,000.", p) == []
 
 
 def test_verify_flags_wrong_missing_and_invented_amounts():
@@ -49,3 +50,8 @@ def test_brief_has_display_amounts_and_no_scores():
     assert b["grants"][0]["amount"] == "$25,000" and b["unallocated"] == "$25,000"
     assert b["grants"][0]["cascade_example"] == "Bakery → Cafe → Catering"
     assert "score" not in str(b)
+    assert b["grant_limits"] == {
+        "min": "$10,000",
+        "max": "$25,000",
+        "set_by": "placeholders (not program rules)",
+    }

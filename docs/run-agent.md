@@ -65,7 +65,9 @@ adk web            # browser at http://127.0.0.1:8000, pick "agent", start a new
 adk run agent      # or in the terminal; type exit to quit
 ```
 
-Try: *"We have $50,000. Who should we fund?"* → memo and two charts → *"Why not the runner-up?"* →
+Try: *"We have $50,000, grants between $5,000 and $20,000 per business. Who should we fund?"* →
+memo and two charts (without limits, the agent asks; "use defaults" gives placeholder limits that
+the memo labels as such) → *"Why not the runner-up?"* →
 *"Decline, exclude <name>"* → revised memo → *"Accept"* → confirmation with a decision ID.
 In `adk web`, the **State** tab shows `proposal` and `history`, and the **Artifacts** tab the charts
 and the approved memo (`decision_v<n>.md`).

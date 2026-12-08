@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from core.proposal import BASE_GRANT, MAX_GRANT, propose
+from core.proposal import PLACEHOLDER_LIMITS, GrantLimits, propose
 from core.scoring import Applicant, Path
 from test_scoring import BAKERY, HUB, LEAF
 
@@ -17,7 +17,7 @@ def _seller(business_id: str, name: str, targets: list[str], intensity: float = 
 def test_bakery_funded_hub_not():
     p = propose([HUB, BAKERY], budget_usd=50_000)
     assert [g.name for g in p.grants] == ["Bakery"]
-    assert p.grants[0].amount_usd == MAX_GRANT
+    assert p.grants[0].amount_usd == PLACEHOLDER_LIMITS.max_usd
     assert p.runner_up.name == "Wholesaler" and "downstream reach" in p.runner_up.why_not
     assert "new reach" in p.reason
 
@@ -38,7 +38,7 @@ def test_budget_split_and_stops_below_minimum_grant():
 
 
 def test_budget_below_minimum_funds_no_one():
-    p = propose([BAKERY], budget_usd=BASE_GRANT - 1)
+    p = propose([BAKERY], budget_usd=PLACEHOLDER_LIMITS.min_usd - 1)
     assert not p.grants and "minimum grant" in p.reason
 
 
@@ -80,3 +80,16 @@ def test_data_gaps_listed():
 def test_fully_spent_budget_has_no_leftover_note():
     p = propose([_seller("a", "A", ["x", "y", "z"]), _seller("b", "B", ["q", "r", "s"])], budget_usd=50_000)
     assert p.allocated_usd == 50_000 and p.reason is None
+
+
+def test_officer_limits_size_the_grants():
+    officer = GrantLimits(min_usd=5_000, max_usd=12_000, from_officer=True)
+    p = propose([BAKERY, _seller("b", "B", ["q"])], budget_usd=50_000, limits=officer)
+    assert [g.amount_usd for g in p.grants] == [12_000, 10_000]  # 5k + 4x5k capped; 5k + 1x5k
+    assert "Grant limits $5,000 to $12,000 per business (set by the officer)" in p.assumptions
+
+
+def test_placeholder_limits_are_labeled():
+    p = propose([BAKERY], budget_usd=50_000)
+    assert not p.limits.from_officer
+    assert any("placeholders, not program rules" in a for a in p.assumptions)

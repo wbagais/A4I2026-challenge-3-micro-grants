@@ -89,3 +89,12 @@ def test_failed_write_leaves_proposal_undecided(monkeypatch):
     tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"])
     assert "Access Denied" in tools.respond_to_proposal(True, tool_context=ctx)["error"]
     assert ctx.state["proposal"]["status"] == "proposed"
+
+
+def test_officer_limits_need_both_ends(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _fake_run)
+    ctx = SimpleNamespace(state={})
+    assert "give both" in tools.propose_grants(50_000, tool_context=ctx, max_grant_usd=20_000)["error"]
+    p = tools.propose_grants(50_000, tool_context=ctx, min_grant_usd=5_000, max_grant_usd=8_000)
+    assert p["limits"] == {"min_usd": 5_000, "max_usd": 8_000, "from_officer": True}
+    assert p["grants"][0]["amount_usd"] == 8_000

@@ -7,9 +7,7 @@ from pydantic import BaseModel
 
 from .scoring import DEFAULT, MIN_PATH_WEIGHT, Applicant, Weights, score, strongest_paths
 
-BASE_GRANT = 10_000  # smallest grant worth making
-PER_EXPOSED = 5_000
-MAX_GRANT = 25_000
+PER_EXPOSED = 5_000  # model assumption: each newly protected business adds this to a grant
 MIN_GAIN = 0.05  # a grant must add at least this much reach that earlier grants do not cover
 MIN_MARGIN = 0.10  # runner-up within this share of the top score is a close call
 
@@ -19,6 +17,18 @@ _COMPARED = {
     "fragile_exposed": "fragile businesses exposed",
     "need": "tract poverty",
 }
+
+
+class GrantLimits(BaseModel):
+    """The smallest and largest grant per business. Fund policy, set by the officer."""
+
+    min_usd: float
+    max_usd: float
+    from_officer: bool  # False: placeholders, not program rules
+
+
+# Used only when the officer gives no limits. Not from any program or from the data.
+PLACEHOLDER_LIMITS = GrantLimits(min_usd=10_000, max_usd=25_000, from_officer=False)
 
 
 class Grant(BaseModel):
@@ -66,6 +76,7 @@ class Proposal(BaseModel):
     decision_id: str | None = None  # row in the grant_decisions table, once accepted or declined
     budget_usd: float
     allocated_usd: float
+    limits: GrantLimits
     grants: list[Grant]
     reason: str | None  # why nothing, or not all of the budget, was granted
     runner_up: RunnerUp | None
@@ -80,9 +91,15 @@ class Proposal(BaseModel):
 
 
 def propose(
-    applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT, max_grants: int | None = None
+    applicants: list[Applicant],
+    budget_usd: float,
+    limits: GrantLimits = PLACEHOLDER_LIMITS,
+    w: Weights = DEFAULT,
+    max_grants: int | None = None,
 ) -> Proposal:
     """Fund applicants greedily by the reach each adds beyond earlier grants, within the budget."""
+    if not 0 < limits.min_usd <= limits.max_usd:
+        raise ValueError("grant limits need 0 < min_usd <= max_usd")
     ranking = sorted((score(a, w) for a in applicants), key=lambda s: s["score"], reverse=True)
     grants, chosen, covered, left = [], [], frozenset(), budget_usd
     remaining = list(applicants)
@@ -91,15 +108,15 @@ def propose(
         if max_grants is not None and len(grants) >= max_grants:
             reason = f"Limited to {max_grants} grant(s) as requested."
             break
-        if left < BASE_GRANT:
-            reason = f"${left:,.0f} left is below the ${BASE_GRANT:,} minimum grant." if left else None
+        if left < limits.min_usd:
+            reason = f"${left:,.0f} left is below the ${limits.min_usd:,.0f} minimum grant." if left else None
             break
         best = max(remaining, key=lambda a: score(a, w, covered)["score"])
         s = score(best, w, covered)
         if s["reach"] < MIN_GAIN:
             reason = f"No remaining applicant adds at least {MIN_GAIN:g} new reach."
             break
-        amount = min(left, BASE_GRANT + PER_EXPOSED * s["exposed"], MAX_GRANT)
+        amount = min(left, limits.min_usd + PER_EXPOSED * s["exposed"], limits.max_usd)
         grants.append(_grant(best, s, amount, covered))
         chosen.append(best)
         covered |= {t for _, t in strongest_paths(best)} | {best.business_id}
@@ -117,6 +134,7 @@ def propose(
     return Proposal(
         budget_usd=budget_usd,
         allocated_usd=budget_usd - left,
+        limits=limits,
         grants=grants,
         reason=reason,
         runner_up=_runner_up(ranking, {g.business_id for g in grants}),
@@ -125,19 +143,21 @@ def propose(
         edges=edges,
         sensitivity=sens,
         robust=not any(s.changes_top for s in sens),
-        assumptions=assumptions(w),
+        assumptions=assumptions(w, limits),
         data_gaps=_data_gaps(applicants),
     )
 
 
-def assumptions(w: Weights = DEFAULT) -> list[str]:
+def assumptions(w: Weights = DEFAULT, limits: GrantLimits = PLACEHOLDER_LIMITS) -> list[str]:
+    source = "set by the officer" if limits.from_officer else "placeholders, not program rules"
     return [
         "Supplies edges are modeled from BEA rates, not observed trade",
         f"Supply paths weaker than {MIN_PATH_WEIGHT:g} (product of intensities) are not exposure",
         f"Fragile businesses (charged-off loan) count {w.fragile:g}x",
         f"Losing a buyer hurts a supplier {w.upstream:g}x as much as losing a supplier hurts a buyer",
         f"An applicant with a charged-off loan scores {1 + w.distress_bonus:g}x",
-        f"Grant: ${BASE_GRANT:,} + ${PER_EXPOSED:,} per newly protected business, max ${MAX_GRANT:,}",
+        f"Grant limits ${limits.min_usd:,.0f} to ${limits.max_usd:,.0f} per business ({source})",
+        f"Grant size: the minimum + ${PER_EXPOSED:,} per newly protected business (model assumption)",
         "Footfall is context only: it does not spread between businesses",
     ]
 

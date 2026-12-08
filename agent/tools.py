@@ -62,16 +62,26 @@ def propose_grants(
     tool_context: ToolContext,
     applicant_ids: list[str] | None = None,
     exclude_ids: list[str] | None = None,
+    min_grant_usd: float | None = None,
+    max_grant_usd: float | None = None,
     max_grants: int | None = None,
     new_round: bool = False,
 ) -> dict:
     """Propose grants within the budget. Without applicant_ids, uses the top candidates.
 
-    max_grants caps how many businesses are funded. new_round must be true to propose again
-    after the officer accepted a proposal.
+    min_grant_usd and max_grant_usd are the officer's limits per business: give both, or neither
+    to use placeholders. max_grants caps how many businesses are funded. new_round must be true to
+    propose again after the officer accepted a proposal.
     """
     if budget_usd <= 0:
         raise ValueError("budget_usd must be positive")
+    if (min_grant_usd is None) != (max_grant_usd is None):
+        raise ValueError("give both min_grant_usd and max_grant_usd, or neither to use placeholders")
+    limits = (
+        proposal.GrantLimits(min_usd=min_grant_usd, max_usd=max_grant_usd, from_officer=True)
+        if min_grant_usd is not None
+        else proposal.PLACEHOLDER_LIMITS
+    )
     previous = tool_context.state.get(PROPOSAL)
     if previous and previous["status"] == "accepted" and not new_round:
         raise ValueError(f"v{previous['version']} was accepted; ask the officer before starting a new round")
@@ -82,7 +92,8 @@ def propose_grants(
     ids = [i for i in applicant_ids if i not in set(exclude_ids or [])]
     if not ids:
         raise ValueError("no applicants left to score")
-    p = proposal.propose([_applicant(i, tool_context) for i in ids], budget_usd, max_grants=max_grants)
+    applicants = [_applicant(i, tool_context) for i in ids]
+    p = proposal.propose(applicants, budget_usd, limits, max_grants=max_grants)
     p.version = previous["version"] + 1 if previous else 1
     p.sources = sources + [s for i in ids for s in tool_context.state[APPLICANTS][i].get("sources", [])]
     tool_context.state[PROPOSAL] = p.model_dump()

@@ -45,6 +45,8 @@ def memo(p: Proposal) -> str:
         if flips
         else "- Robust: top pick holds when each weight is halved or doubled"
     )
+    who = "set by the officer" if p.limits.from_officer else "placeholders, not program rules"
+    lines.append(f"- Grant limits: ${p.limits.min_usd:,.0f} to ${p.limits.max_usd:,.0f} per business ({who})")
     if p.data_gaps:
         gaps = "; ".join(_gap(gap, names, len(p.ranking)) for gap, names in p.data_gaps.items())
         lines.append(f"- Data gaps: {gaps}")
@@ -74,6 +76,11 @@ def brief(p: Proposal, previous: dict | None = None) -> dict:
         "budget": f"${p.budget_usd:,.0f}",
         "allocated": f"${p.allocated_usd:,.0f}",
         "unallocated": f"${p.budget_usd - p.allocated_usd:,.0f}",
+        "grant_limits": {
+            "min": f"${p.limits.min_usd:,.0f}",
+            "max": f"${p.limits.max_usd:,.0f}",
+            "set_by": "the officer" if p.limits.from_officer else "placeholders (not program rules)",
+        },
         "grants": [
             {
                 "name": g.name,
@@ -102,7 +109,14 @@ def brief(p: Proposal, previous: dict | None = None) -> dict:
 
 def verify(text: str, p: Proposal) -> list[str]:
     """Problems that make a written memo unsafe to show: missing grants or unknown dollar amounts."""
-    allowed = {round(x) for x in (p.budget_usd, p.allocated_usd, p.budget_usd - p.allocated_usd)}
+    money = (
+        p.budget_usd,
+        p.allocated_usd,
+        p.budget_usd - p.allocated_usd,
+        p.limits.min_usd,
+        p.limits.max_usd,
+    )
+    allowed = {round(x) for x in money}
     allowed |= {round(g.amount_usd) for g in p.grants}
     problems = [f"missing grant {g.name}" for g in p.grants if g.name not in text]
     problems += [f"missing amount for {g.name}" for g in p.grants if f"${g.amount_usd:,.0f}" not in text]
