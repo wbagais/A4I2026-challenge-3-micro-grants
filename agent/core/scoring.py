@@ -60,7 +60,10 @@ def formula(w: Weights = DEFAULT) -> dict[str, str]:
         "(strength = product of the estimated supply shares along the path; weak paths drop out)",
         "upstream": "the same for exposed suppliers",
         "fragile_exposed": f"exposed businesses with a charged-off SBA loan; each counts {w.fragile:g}x",
-        "reach": f"downstream + {w.upstream:g} x upstream",
+        "reach": f"downstream + {w.upstream:g} x upstream; 0.05 is about one buyer getting 5% of its "
+        "purchases from the applicant",
+        "new-reach bar": "a grant must add at least 0.05 reach that earlier grants do not cover, "
+        "unless the officer asked to spend the whole budget (spend_all)",
         "need": "poverty rate of its census tract (null: no tract data)",
         "distress": "true if it has a charged-off SBA loan (null: no SBA record)",
         "score": f"reach x (1 + need), x {1 + w.distress_bonus:g} if distress; ranking order",

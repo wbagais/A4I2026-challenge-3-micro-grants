@@ -96,6 +96,7 @@ def brief(p: Proposal, previous: dict | None = None) -> dict:
                 "suppliers_protected": g.protects["upstream"],
                 "fragile_protected": g.protects["fragile"],
                 "cascade_example": " → ".join(g.top_path),
+                "weak": g.weak,
             }
             for g in p.grants
         ],
@@ -105,6 +106,7 @@ def brief(p: Proposal, previous: dict | None = None) -> dict:
             if r["business_id"] not in grants
         ],
         "excluded_by_officer": p.excluded,
+        "spend_whole_budget": p.spend_all,
         "runner_up": p.runner_up and {"name": p.runner_up.name, "close_call": p.runner_up.close_call},
         "note": p.reason,
         "robust": p.robust,

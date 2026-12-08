@@ -8,7 +8,9 @@ from pydantic import BaseModel
 from .scoring import DEFAULT, MIN_PATH_WEIGHT, Applicant, Weights, score, strongest_paths
 
 PER_EXPOSED = 5_000  # model assumption: each newly protected business adds this to a grant
-MIN_GAIN = 0.05  # a grant must add at least this much reach that earlier grants do not cover
+# Model assumption, not from the data: a grant must add at least this much reach that earlier grants
+# do not cover; about one buyer getting 5% of its purchases from the applicant. spend_all lowers it to 0.
+MIN_GAIN = 0.05
 MIN_MARGIN = 0.10  # runner-up within this share of the top score is a close call
 
 _COMPARED = {
@@ -65,6 +67,7 @@ class Grant(BaseModel):
     amount_usd: float
     protects: dict[str, int]  # downstream, upstream, fragile
     new_reach: float
+    weak: bool = False  # below MIN_GAIN: funded only because the officer asked to spend the whole budget
     top_path: list[str]  # business names along the strongest multi-hop path it protects
     top_path_intensities: list[float]  # Supplies intensity of each hop
 
@@ -116,6 +119,7 @@ class Proposal(BaseModel):
     data_gaps: dict[str, list[str]]  # gap -> names of applicants it affects
     excluded: list[str] = []  # names the officer excluded; never funded
     exclude_not_found: list[str] = []  # exclusions that matched no candidate or applicant
+    spend_all: bool = False  # the officer lowered the new-reach bar to spend the whole budget
     sources: list[dict] = []  # the database queries behind this proposal: query, job_id, location, ...
 
 
@@ -125,6 +129,7 @@ def propose(
     limits: GrantLimits = PLACEHOLDER_LIMITS,
     w: Weights = DEFAULT,
     max_grants: int | None = None,
+    spend_all: bool = False,
 ) -> Proposal:
     """Fund applicants greedily by the reach each adds beyond earlier grants, within the budget."""
     if not 0 < limits.min_usd <= limits.max_usd:
@@ -142,8 +147,15 @@ def propose(
             break
         best = max(remaining, key=lambda a: score(a, w, covered)["score"])
         s = score(best, w, covered)
-        if s["reach"] < MIN_GAIN:
-            reason = f"No remaining applicant adds at least {MIN_GAIN:g} new reach."
+        if s["reach"] <= 0 or (s["reach"] < MIN_GAIN and not spend_all):
+            reason = (
+                "The rest of the budget is unspent: no remaining applicant's failure would affect a "
+                "business the grants do not already protect."
+                if spend_all
+                else "The rest of the budget is unspent: the remaining applicants would mostly hurt "
+                "businesses the grants already protect, or only through weak supply links. "
+                'Say "spend the whole budget" to fund them anyway.'
+            )
             break
         amount = min(left, limits.min_usd + PER_EXPOSED * s["exposed"], limits.max_usd)
         grants.append(_grant(best, s, amount, covered))
@@ -167,7 +179,7 @@ def propose(
         stopped = "budget used up"
     for r in ranking:
         r["amount_usd"] = funded[r["business_id"]].amount_usd if r["business_id"] in funded else 0
-        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w, stopped)
+        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w, stopped, spend_all)
     nodes, edges = _cascade(chosen)
     sens = _sensitivity(applicants, w)
     return Proposal(
@@ -182,13 +194,22 @@ def propose(
         edges=edges,
         sensitivity=sens,
         robust=not any(s.changes_top for s in sens),
-        assumptions=assumptions(w, limits),
+        assumptions=assumptions(w, limits, spend_all),
+        spend_all=spend_all,
         data_gaps=_data_gaps(applicants),
     )
 
 
-def assumptions(w: Weights = DEFAULT, limits: GrantLimits = PLACEHOLDER_LIMITS) -> list[str]:
+def assumptions(
+    w: Weights = DEFAULT, limits: GrantLimits = PLACEHOLDER_LIMITS, spend_all: bool = False
+) -> list[str]:
+    bar = (
+        "lowered at your request: any business protecting someone new can be funded"
+        if spend_all
+        else f"new reach of at least {MIN_GAIN:g}, about one buyer getting 5% of its purchases from it"
+    )
     return [
+        f"A grant must protect businesses earlier grants do not: {bar} (model assumption)",
         "Supplies edges are modeled from BEA rates, not observed trade",
         f"Supply paths weaker than {MIN_PATH_WEIGHT:g} (product of intensities) are not exposure",
         f"Fragile businesses (charged-off loan) count {w.fragile:g}x",
@@ -211,16 +232,30 @@ def why_not(best: dict, runner: dict) -> str:
 
 
 def _note(
-    row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[str], w: Weights, stopped: str
+    row: dict,
+    a: Applicant,
+    funded: dict[str, Grant],
+    covered: frozenset[str],
+    w: Weights,
+    stopped: str,
+    spend_all: bool,
 ) -> str:
     """One phrase on why this applicant was or was not funded."""
     if a.business_id in funded:
         g = funded[a.business_id]
         pr = g.protects
-        return f"protects {pr['downstream']} buyers, {pr['upstream']} suppliers ({pr['fragile']} fragile)"
-    if row["reach"] < MIN_GAIN:
-        return f"exposes too little (reach {row['reach']:.3g} < {MIN_GAIN:g})"
-    if score(a, w, covered)["reach"] < MIN_GAIN:
+        weak = " (weak supply links)" if g.weak else ""
+        return (
+            f"protects {pr['downstream']} buyers, {pr['upstream']} suppliers ({pr['fragile']} fragile){weak}"
+        )
+    bar = 0 if spend_all else MIN_GAIN
+    if row["reach"] <= bar:
+        return (
+            "its failure would affect no other business"
+            if row["reach"] <= 0
+            else "its failure would barely affect other businesses (weak supply links)"
+        )
+    if score(a, w, covered)["reach"] <= bar:
         return "its exposure overlaps businesses the grants already protect"
     return stopped
 
@@ -240,6 +275,7 @@ def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Gra
             "fragile": s["fragile_exposed"],
         },
         new_reach=s["reach"],
+        weak=s["reach"] < MIN_GAIN,
         top_path=list(top.names) if top else [],
         top_path_intensities=list(top.intensities) if top else [],
     )

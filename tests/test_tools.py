@@ -148,3 +148,9 @@ def test_advisor_gets_a_short_summary_and_state_keeps_the_rest(monkeypatch):
         0
     ].keys()
     assert "reach" in p["how_ranked"] and p["assumptions"]
+
+
+def test_spend_all_reaches_core_and_summary(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _fake_run)
+    p = tools.propose_grants(50_000, tool_context=SimpleNamespace(state={}), spend_all=True)
+    assert p["spend_all"] is True and "weak" in p["grants"][0]

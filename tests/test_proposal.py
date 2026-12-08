@@ -19,7 +19,7 @@ def test_bakery_funded_hub_not():
     assert [g.name for g in p.grants] == ["Bakery"]
     assert p.grants[0].amount_usd == PLACEHOLDER_LIMITS.max_usd
     assert p.runner_up.name == "Wholesaler" and "downstream reach" in p.runner_up.why_not
-    assert "new reach" in p.reason
+    assert p.reason.startswith("The rest of the budget is unspent") and "spend the whole budget" in p.reason
 
 
 def test_overlap_is_not_double_counted():
@@ -105,3 +105,19 @@ def test_one_limit_from_officer_other_placeholder():
     assert (
         GrantLimits.build(min_usd=30_000).max_usd == 30_000
     )  # placeholder max never below the officer's min
+
+
+def test_spend_all_funds_weak_links_and_flags_them():
+    weak = _seller("w", "Weak Link", ["q"], intensity=0.02)  # reach 0.02: below the usual bar
+    usual = propose([BAKERY, weak], budget_usd=50_000)
+    assert [g.name for g in usual.grants] == ["Bakery"]
+    assert usual.ranking[1]["note"] == "its failure would barely affect other businesses (weak supply links)"
+    spent = propose([BAKERY, weak], budget_usd=50_000, spend_all=True)
+    assert [(g.name, g.weak) for g in spent.grants] == [("Bakery", False), ("Weak Link", True)]
+    assert spent.ranking[1]["note"].endswith("(weak supply links)") and spent.spend_all
+    assert any("lowered at your request" in a for a in spent.assumptions)
+
+
+def test_spend_all_still_skips_businesses_that_protect_no_one():
+    p = propose([BAKERY, LEAF], budget_usd=50_000, spend_all=True)
+    assert [g.name for g in p.grants] == ["Bakery"]

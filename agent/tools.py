@@ -65,6 +65,7 @@ def propose_grants(
     min_grant_usd: float | None = None,
     max_grant_usd: float | None = None,
     max_grants: int | None = None,
+    spend_all: bool = False,
     new_round: bool = False,
 ) -> dict:
     """Propose grants within the budget. Without applicant_ids, uses the top candidates.
@@ -73,7 +74,8 @@ def propose_grants(
     candidates are replaced by the next ones on the list.
 
     min_grant_usd and max_grant_usd are the officer's limits per business; any not given uses a
-    placeholder, which the memo labels as such. max_grants caps how many businesses are funded. new_round must be true to
+    placeholder, which the memo labels as such. spend_all=true only when the officer asks to spend
+    the whole budget: it also funds applicants with weak or overlapping supply links, flagged weak. max_grants caps how many businesses are funded. new_round must be true to
     propose again after the officer accepted a proposal.
     """
     if budget_usd <= 0:
@@ -101,7 +103,7 @@ def propose_grants(
     ]
     if not applicants:
         raise ValueError("no applicants left to score")
-    p = proposal.propose(applicants, budget_usd, limits, max_grants=max_grants)
+    p = proposal.propose(applicants, budget_usd, limits, max_grants=max_grants, spend_all=spend_all)
     p.version = previous["version"] + 1 if previous else 1
     p.excluded = list(dict.fromkeys(excluded.values()))
     p.sources = sources + [
@@ -122,7 +124,10 @@ def _summary(p: proposal.Proposal) -> dict:
         "budget_usd": p.budget_usd,
         "allocated_usd": p.allocated_usd,
         "limits": p.limits.model_dump(),
-        "grants": [g.model_dump(include={"business_id", "name", "amount_usd", "protects"}) for g in p.grants],
+        "grants": [
+            g.model_dump(include={"business_id", "name", "amount_usd", "protects", "weak"}) for g in p.grants
+        ],
+        "spend_all": p.spend_all,
         "ranking": p.ranking,  # every scoring variable, per applicant, in ranking order
         "how_ranked": scoring.formula(),
         "assumptions": p.assumptions,

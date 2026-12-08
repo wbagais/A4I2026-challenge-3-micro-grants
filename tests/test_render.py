@@ -10,7 +10,7 @@ def test_memo_is_short_and_asks_for_decision():
     text = memo(propose([BAKERY, HUB], budget_usd=50_000))
     assert text.startswith("**Proposal v1:** $25,000 of $50,000 in 1 grant(s)")
     assert "| **Bakery** | $25,000 | 4 | protects 3 buyers, 1 suppliers (1 fragile) |" in text
-    assert "| Wholesaler | $0 | 0 | exposes too little (reach 0 < 0.05) |" in text
+    assert "| Wholesaler | $0 | 0 | its failure would affect no other business |" in text
     assert "- Cascade via Bakery (modeled Supplies): Bakery → Cafe (0.12) → Catering (0.1)" in text
     assert "Runner-up: Wholesaler" in text and "Robust" in text and FOOTER in text
     assert "Broad reach" not in text
