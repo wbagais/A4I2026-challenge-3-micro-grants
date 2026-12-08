@@ -20,12 +20,18 @@ def run(sql: str, **params: Any) -> list[dict]:
 
 
 def path_steps(path: Any) -> list[dict]:
-    """Turn a TO_JSON(p) graph path into hops: from, to, intensity."""
+    """Turn a TO_JSON(p) graph path into hops: from (id, name), to (id, name), intensity."""
     elements = json.loads(path) if isinstance(path, str) else path
     nodes = [e["properties"] for e in elements if e["kind"] == "node"]
     edges = [e["properties"] for e in elements if e["kind"] == "edge"]
     return [
-        {"from": a.get("name"), "to": b.get("name"), "intensity": e.get("intensity")}
+        {
+            "from_id": a.get("business_id"),
+            "from": a.get("name"),
+            "to_id": b.get("business_id"),
+            "to": b.get("name"),
+            "intensity": e.get("intensity"),
+        }
         for a, b, e in zip(nodes, nodes[1:], edges)
     ]
 

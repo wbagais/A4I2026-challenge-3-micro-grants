@@ -43,7 +43,7 @@ GRAPH {GRAPH}
 MATCH p = {pattern}
 WHERE x.business_id != @id
 RETURN x.business_id AS target_id, x.name AS target_name, TO_JSON(p) AS path
-LIMIT {MAX_PATHS}
+LIMIT {MAX_PATHS + 1}
 """
 
 

@@ -1,38 +1,31 @@
-from google.adk.agents import LlmAgent, SequentialAgent
+from google.adk.agents import LlmAgent
+from google.adk.agents.callback_context import CallbackContext
+from google.genai import types
 
-from .prompts import ANALYST, MEMO_WRITER, STRATEGIST
-from .tools import business_context, find_candidates, score_and_recommend, trace_cascade
+from .core.proposal import Proposal
+from .core.render import memo
+from .data.mcp import bigquery_mcp
+from .prompts import ADVISOR
+from .tools import PROPOSAL, find_candidates, propose_grants, respond_to_proposal, trace_cascade
 
 MODEL = "gemini-2.5-flash"
+SHOWN = "shown_version"  # state key: last proposal version rendered to the officer
 
-graph_analyst = LlmAgent(
-    name="graph_analyst",
+
+def show_new_proposal(callback_context: CallbackContext) -> types.Content | None:
+    """After the agent replies, render the memo once for each new proposal version."""
+    p = callback_context.state.get(PROPOSAL)
+    if not p or p["version"] == callback_context.state.get(SHOWN):
+        return None
+    callback_context.state[SHOWN] = p["version"]
+    return types.Content(role="model", parts=[types.Part(text=memo(Proposal(**p)))])
+
+
+root_agent = LlmAgent(
+    name="grant_advisor",
     model=MODEL,
-    description="Finds candidates and traces their supply cascades on LocalEconomy.",
-    instruction=ANALYST,
-    tools=[find_candidates, trace_cascade, business_context],
-    output_key="cascade_analysis",
-)
-
-allocation_strategist = LlmAgent(
-    name="allocation_strategist",
-    model=MODEL,
-    description="Scores applicants and recommends one grant, or refuses.",
-    instruction=STRATEGIST,
-    tools=[score_and_recommend],
-    output_key="allocation_strategy",
-)
-
-grant_memo_writer = LlmAgent(
-    name="grant_memo_writer",
-    model=MODEL,
-    description="Writes the grant memo from the analysis and the recommendation.",
-    instruction=MEMO_WRITER,
-    output_key="grant_memo",
-)
-
-root_agent = SequentialAgent(
-    name="micro_grant_pipeline",
-    description="Trace cascades, score applicants, write the grant memo.",
-    sub_agents=[graph_analyst, allocation_strategist, grant_memo_writer],
+    description="Proposes micro-grants from the LocalEconomy supply graph and records the officer's decision.",
+    instruction=ADVISOR,
+    tools=[find_candidates, trace_cascade, propose_grants, respond_to_proposal, bigquery_mcp()],
+    after_agent_callback=show_new_proposal,
 )

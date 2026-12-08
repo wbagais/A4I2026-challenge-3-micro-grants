@@ -1,13 +1,15 @@
-from scoring import Applicant, Path, recommend, score
+from core.scoring import Applicant, Path, score, strongest_paths
 
 BAKERY = Applicant(
     business_id="A",
     name="Bakery",
     paths=(
-        Path("downstream", "cafe", (0.12,)),
-        Path("downstream", "deli", (0.08,)),
-        Path("downstream", "catering", (0.12, 0.10)),
-        Path("upstream", "mill", (0.20,)),
+        Path("downstream", "cafe", (0.12,), ("A", "cafe"), ("Bakery", "Cafe")),
+        Path("downstream", "deli", (0.08,), ("A", "deli"), ("Bakery", "Deli")),
+        Path(
+            "downstream", "catering", (0.12, 0.10), ("A", "cafe", "catering"), ("Bakery", "Cafe", "Catering")
+        ),
+        Path("upstream", "mill", (0.20,), ("mill", "A"), ("Mill", "Bakery")),
     ),
     fragile_ids=frozenset({"deli"}),
     charged_off=False,
@@ -25,36 +27,18 @@ LEAF = Applicant(business_id="C", name="Salon", paths=())
 
 def test_plan_example():
     assert score(BAKERY)["score"] == 0.4782
-    assert score(HUB)["score"] == 0.22
 
 
-def test_bakery_beats_hub():
-    result = recommend([HUB, BAKERY], budget_usd=50_000)
-    assert result["recommended"] == {"business_id": "A", "name": "Bakery", "amount_usd": 25_000}
-    assert result["runner_up"]["business_id"] == "B"
-    assert "downstream reach" in result["runner_up"]["why_not"]
-    assert not result["refuse"]
+def test_weak_hub_links_are_not_exposure():
+    assert score(HUB)["exposed"] == 0 and score(HUB)["score"] == 0
 
 
 def test_strongest_path_counts_once():
     twice = Applicant("D", "Twice", (Path("downstream", "x", (0.1,)), Path("downstream", "x", (0.5, 0.5))))
     assert score(twice)["downstream"] == 0.25
+    assert len(strongest_paths(twice)) == 1
 
 
-def test_leaf_is_refused():
-    result = recommend([LEAF], budget_usd=50_000)
-    assert result["refuse"] and result["recommended"] is None
-
-
-def test_close_scores_are_refused():
-    result = recommend([BAKERY, BAKERY], budget_usd=50_000)
-    assert result["refuse"]
-
-
-def test_amount_capped_by_budget():
-    assert recommend([BAKERY], budget_usd=8_000)["recommended"]["amount_usd"] == 8_000
-
-
-def test_missing_data_listed():
-    assumptions = recommend([LEAF], budget_usd=50_000)["assumptions"]
-    assert "No tract data for Salon: need counted as 0" in assumptions
+def test_covered_businesses_are_skipped():
+    s = score(BAKERY, covered=frozenset({"cafe", "mill"}))
+    assert s["exposed"] == 2 and s["upstream"] == 0
