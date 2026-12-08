@@ -28,6 +28,8 @@ class Grant(BaseModel):
     amount_usd: float
     protects: dict[str, int]  # downstream, upstream, fragile
     new_reach: float
+    top_path: list[str]  # business names along the strongest multi-hop path it protects
+    top_path_intensities: list[float]  # Supplies intensity of each hop
 
 
 class RunnerUp(BaseModel):
@@ -66,13 +68,13 @@ class Proposal(BaseModel):
     grants: list[Grant]
     reason: str | None  # why nothing, or not all of the budget, was granted
     runner_up: RunnerUp | None
-    ranking: list[dict]
+    ranking: list[dict]  # every applicant's score, plus amount_usd and a note on why (not) funded
     nodes: list[Node]
     edges: list[Edge]
     sensitivity: list[Sensitivity]
     robust: bool
     assumptions: list[str]
-    data_gaps: list[str]
+    data_gaps: dict[str, list[str]]  # gap -> names of applicants it affects
 
 
 def propose(applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT) -> Proposal:
@@ -83,7 +85,7 @@ def propose(applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT
     reason = None
     while remaining:
         if left < BASE_GRANT:
-            reason = f"${left:,.0f} left is below the ${BASE_GRANT:,} minimum grant."
+            reason = f"${left:,.0f} left is below the ${BASE_GRANT:,} minimum grant." if left else None
             break
         best = max(remaining, key=lambda a: score(a, w, covered)["score"])
         s = score(best, w, covered)
@@ -98,6 +100,11 @@ def propose(applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT
         remaining.remove(best)
     if not ranking[0]["reach"]:
         reason = "No applicant's failure exposes another business: a grant protects no one."
+    by_id = {a.business_id: a for a in applicants}
+    funded = {g.business_id: g for g in grants}
+    for r in ranking:
+        r["amount_usd"] = funded[r["business_id"]].amount_usd if r["business_id"] in funded else 0
+        r["note"] = _note(r, by_id[r["business_id"]], funded, covered, w)
     nodes, edges = _cascade(chosen)
     sens = _sensitivity(applicants, w)
     return Proposal(
@@ -138,8 +145,23 @@ def why_not(best: dict, runner: dict) -> str:
     return "; ".join(gaps) or "lower overall score"
 
 
+def _note(row: dict, a: Applicant, funded: dict[str, Grant], covered: frozenset[str], w: Weights) -> str:
+    """One phrase on why this applicant was or was not funded."""
+    if a.business_id in funded:
+        g = funded[a.business_id]
+        pr = g.protects
+        return f"protects {pr['downstream']} buyers, {pr['upstream']} suppliers ({pr['fragile']} fragile)"
+    if row["reach"] < MIN_GAIN:
+        return f"exposes too little (reach {row['reach']:.3g} < {MIN_GAIN:g})"
+    if score(a, w, covered)["reach"] < MIN_GAIN:
+        return "its exposure overlaps businesses the grants already protect"
+    return "budget used up"
+
+
 def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Grant:
     new = {k: p for k, p in strongest_paths(a).items() if k[1] not in covered}
+    # Prefer a multi-hop path: it shows the cascade beyond direct links.
+    top = max(new.values(), key=lambda p: (len(p.intensities) > 1, p.weight), default=None)
     return Grant(
         business_id=a.business_id,
         name=a.name,
@@ -151,6 +173,8 @@ def _grant(a: Applicant, s: dict, amount: float, covered: frozenset[str]) -> Gra
             "fragile": s["fragile_exposed"],
         },
         new_reach=s["reach"],
+        top_path=list(top.names) if top else [],
+        top_path_intensities=list(top.intensities) if top else [],
     )
 
 
@@ -202,13 +226,11 @@ def _sensitivity(applicants: list[Applicant], w: Weights) -> list[Sensitivity]:
     return result
 
 
-def _data_gaps(applicants: list[Applicant]) -> list[str]:
-    gaps = []
-    for a in applicants:
-        if a.poverty_rate is None:
-            gaps.append(f"No tract data for {a.name}: need counted as 0")
-        if a.charged_off is None:
-            gaps.append(f"No SBA record for {a.name}: distress unknown, not zero")
-        if a.truncated:
-            gaps.append(f"Path limit hit for {a.name}: exposure may be understated")
-    return gaps
+def _data_gaps(applicants: list[Applicant]) -> dict[str, list[str]]:
+    checks = {
+        "no SBA record (distress unknown, not zero)": lambda a: a.charged_off is None,
+        "no tract data (need counted as 0)": lambda a: a.poverty_rate is None,
+        "path limit hit (exposure may be understated)": lambda a: a.truncated,
+    }
+    gaps = {gap: [a.name for a in applicants if hit(a)] for gap, hit in checks.items()}
+    return {gap: names for gap, names in gaps.items() if names}

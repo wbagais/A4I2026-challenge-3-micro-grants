@@ -1,0 +1,94 @@
+# Run the agent locally
+
+How to run the micro-grant advisor on your own machine (macOS or Linux). For what it does and how
+it is built, see [agent.md](agent.md).
+
+## 1. Prerequisites
+
+- Python 3.11 or newer
+- The [gcloud CLI](https://cloud.google.com/sdk/docs/install)
+- A Google Cloud project where the `a4i_econ` dataset and the `LocalEconomy` graph are loaded
+
+## 2. Set up (once)
+
+From the repo root:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -q google-adk google-cloud-bigquery mcp pytest
+```
+
+Sign in, and let local code use your credentials:
+
+```bash
+gcloud auth login
+gcloud auth application-default login
+```
+
+Pick the project and turn on the APIs the agent uses:
+
+```bash
+gcloud config set project YOUR_PROJECT_ID          # list them with: gcloud projects list
+gcloud services enable aiplatform.googleapis.com bigquery.googleapis.com
+gcloud beta services mcp enable bigquery.googleapis.com   # the Google-managed BigQuery MCP server
+```
+
+Write the agent's settings. ADK reads `agent/.env` on every start, and git ignores it:
+
+```bash
+cat > agent/.env <<EOF
+GOOGLE_GENAI_USE_VERTEXAI=TRUE
+GOOGLE_CLOUD_PROJECT=$(gcloud config get-value project)
+GOOGLE_CLOUD_LOCATION=us-central1
+USE_LIVE_BQ=true
+EOF
+cat agent/.env
+```
+
+Check that `GOOGLE_CLOUD_PROJECT=` shows a real project ID, not an empty value.
+
+## 3. Check it works
+
+```bash
+pytest -q tests                                     # offline: scoring, allocation, memo
+set -a; source agent/.env; set +a
+python3 -c "from agent import tools; print(tools.find_candidates())"   # live BigQuery
+```
+
+The second command should print a list of candidates. An `{"error": ...}` that names a label means
+`BANK` / `LOAN` in `agent/data/queries.py` don't match the graph (BigQuery → LocalEconomy → Details).
+
+## 4. Chat
+
+```bash
+adk web            # browser at http://127.0.0.1:8000, pick "agent", start a new session
+adk run agent      # or in the terminal; type exit to quit
+```
+
+Try: *"We have $50,000. Who should we fund?"* → memo → *"Why not the runner-up?"* →
+*"Decline, exclude <name>"* → revised memo → *"Accept"*. In `adk web`, the **State** tab shows
+`proposal`; its `status` changes to `accepted` at the end.
+
+In a new terminal, run `source .venv/bin/activate` again before `adk`.
+
+## Troubleshooting
+
+| You see | Fix |
+|---|---|
+| `address already in use` | An old server is running: `lsof -i :8000`, then `kill <PID>` |
+| `cannot import name 'McpToolset'` | `adk` is not the venv's: `source .venv/bin/activate`, reinstall, check `which adk` |
+| `No API key was provided` | `agent/.env` is missing or lacks `GOOGLE_GENAI_USE_VERTEXAI=TRUE` |
+| `Permission denied on resource project YOUR_PROJECT_ID` | The placeholder is still in `agent/.env`: put your project ID |
+| `Could not resolve project using application default credentials` | `GOOGLE_CLOUD_PROJECT` is empty, or run `gcloud auth application-default login` |
+| `name '…' is not defined` in `agent.py` | The file was edited by accident: `git checkout -- agent/agent.py` |
+
+## Running in Cloud Shell instead
+
+Same steps with two differences. Skip both `gcloud auth` commands, because Cloud Shell is already
+signed in. Start the web UI on a port Web Preview can reach:
+
+```bash
+adk web --port 8080 --allow_origins "https://8080-$WEB_HOST"   # Web Preview → port 8080
+```
+
+If port 8080 is in use: `fuser -k 8080/tcp`.

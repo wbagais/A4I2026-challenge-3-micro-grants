@@ -28,6 +28,7 @@ def test_overlap_is_not_double_counted():
     other = _seller("c", "Other", ["q"])
     p = propose([a, twin, other], budget_usd=100_000)
     assert [g.name for g in p.grants] == ["A", "Other"]
+    assert next(r for r in p.ranking if r["name"] == "Twin")["note"].startswith("its exposure overlaps")
 
 
 def test_budget_split_and_stops_below_minimum_grant():
@@ -72,5 +73,10 @@ def test_robust_when_nothing_flips():
 
 def test_data_gaps_listed():
     gaps = propose([replace(LEAF, truncated=True)], budget_usd=50_000).data_gaps
-    assert "No tract data for Salon: need counted as 0" in gaps
-    assert "Path limit hit for Salon: exposure may be understated" in gaps
+    assert gaps["no tract data (need counted as 0)"] == ["Salon"]
+    assert gaps["path limit hit (exposure may be understated)"] == ["Salon"]
+
+
+def test_fully_spent_budget_has_no_leftover_note():
+    p = propose([_seller("a", "A", ["x", "y", "z"]), _seller("b", "B", ["q", "r", "s"])], budget_usd=50_000)
+    assert p.allocated_usd == 50_000 and p.reason is None
