@@ -15,7 +15,7 @@ From the repo root:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -q google-adk google-cloud-bigquery mcp matplotlib pytest
+pip install -q -r requirements.txt
 ```
 
 Sign in, and let local code use your credentials:
@@ -105,7 +105,7 @@ ORDER BY decided_at DESC
 | You see | Fix |
 |---|---|
 | `address already in use` | An old server is running: `lsof -i :8000`, then `kill <PID>` |
-| `cannot import name 'McpToolset'` | `adk` is not the venv's: `source .venv/bin/activate`, reinstall, check `which adk` |
+| `cannot import name 'McpToolset'` or `No module named ...` | Run `source .venv/bin/activate`, then `pip install -r requirements.txt`; check `which adk` points into `.venv` |
 | `No API key was provided` | `agent/.env` is missing or lacks `GOOGLE_GENAI_USE_VERTEXAI=TRUE` |
 | `Permission denied on resource project YOUR_PROJECT_ID` | The placeholder is still in `agent/.env`: put your project ID |
 | `Could not resolve project using application default credentials` | `GOOGLE_CLOUD_PROJECT` is empty, or run `gcloud auth application-default login` |
