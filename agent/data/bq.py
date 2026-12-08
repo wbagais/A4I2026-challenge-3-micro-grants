@@ -1,4 +1,4 @@
-"""Run BigQuery queries and return plain, JSON-safe rows."""
+"""Run BigQuery queries and return plain, JSON-safe rows plus the job that produced them."""
 
 import json
 import os
@@ -8,15 +8,23 @@ from typing import Any
 from google.cloud import bigquery
 
 _TYPES = {bool: "BOOL", int: "INT64", float: "FLOAT64", str: "STRING"}
+APP_LABEL = "micro-grant-advisor"  # every job carries labels app=<this>, query=<name>
 
 
-def run(sql: str, **params: Any) -> list[dict]:
-    """Run a query with named parameters. Lists become STRING arrays."""
+def run(name: str, sql: str, **params: Any) -> tuple[list[dict], dict]:
+    """Run a labeled query with named parameters (lists become STRING arrays).
+
+    Returns the rows and the job that produced them: {"query", "job_id", "location"}.
+    """
     if os.getenv("USE_LIVE_BQ", "false").lower() != "true":
         raise RuntimeError("Live BigQuery is off. Set USE_LIVE_BQ=true.")
-    config = bigquery.QueryJobConfig(query_parameters=[_param(k, v) for k, v in params.items()])
-    rows = _client().query(sql, job_config=config).result()
-    return json.loads(json.dumps([dict(r) for r in rows], default=str))
+    config = bigquery.QueryJobConfig(
+        query_parameters=[_param(k, v) for k, v in params.items()],
+        labels={"app": APP_LABEL, "query": name},
+    )
+    job = _client().query(sql, job_config=config)
+    rows = json.loads(json.dumps([dict(r) for r in job.result()], default=str))
+    return rows, {"query": name, "job_id": job.job_id, "location": job.location}
 
 
 def path_steps(path: Any) -> list[dict]:

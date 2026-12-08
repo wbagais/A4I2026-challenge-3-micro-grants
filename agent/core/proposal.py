@@ -75,6 +75,7 @@ class Proposal(BaseModel):
     robust: bool
     assumptions: list[str]
     data_gaps: dict[str, list[str]]  # gap -> names of applicants it affects
+    sources: list[dict] = []  # the database queries behind this proposal: query, job_id, location, ...
 
 
 def propose(applicants: list[Applicant], budget_usd: float, w: Weights = DEFAULT) -> Proposal:

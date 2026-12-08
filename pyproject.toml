@@ -1,5 +1,5 @@
 [tool.pytest.ini_options]
-pythonpath = ["agent", "tests"]
+pythonpath = [".", "agent", "tests"]
 
 [tool.ruff]
 line-length = 110

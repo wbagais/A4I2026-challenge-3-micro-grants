@@ -71,6 +71,23 @@ Try: *"We have $50,000. Who should we fund?"* → memo → *"Why not the runner-
 
 In a new terminal, run `source .venv/bin/activate` again before `adk`.
 
+## Confirm the data came from BigQuery
+
+Every proposal lists the queries behind it in `proposal.sources` (State tab): query name, BigQuery
+`job_id`, location and business. Every query the agent runs carries the label
+`app=micro-grant-advisor`. List them:
+
+```sql
+SELECT creation_time, job_id, (SELECT value FROM UNNEST(labels) WHERE key = 'query') AS query_name
+FROM `region-us`.INFORMATION_SCHEMA.JOBS_BY_USER
+WHERE EXISTS (SELECT 1 FROM UNNEST(labels) WHERE key = 'app' AND value = 'micro-grant-advisor')
+ORDER BY creation_time DESC
+LIMIT 50
+```
+
+Or open one job: `bq show -j --location=US <job_id>` shows its exact query text. The BigQuery MCP
+tools run their own, unlabeled jobs; see their calls in the `adk web` Events panel.
+
 ## Troubleshooting
 
 | You see | Fix |

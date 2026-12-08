@@ -31,7 +31,8 @@ def _tool(fn: Callable[..., dict]) -> Callable[..., dict]:
 @_tool
 def find_candidates(min_exposed: int = 5, max_exposed: int = 25) -> dict:
     """Businesses whose failure exposes between min and max others within two supply links."""
-    return {"candidates": _candidates(min_exposed, max_exposed), "provenance": queries.PROVENANCE}
+    rows, source = _candidates(min_exposed, max_exposed)
+    return {"candidates": rows, "provenance": queries.PROVENANCE, "source": source}
 
 
 @_tool
@@ -61,13 +62,17 @@ def propose_grants(
     """Propose grants within the budget. Without applicant_ids, uses the top candidates."""
     if budget_usd <= 0:
         raise ValueError("budget_usd must be positive")
-    ids = applicant_ids or [c["business_id"] for c in _candidates()[:SHORTLIST]]
-    ids = [i for i in ids if i not in set(exclude_ids or [])]
+    sources = []
+    if not applicant_ids:
+        rows, source = _candidates()
+        applicant_ids, sources = [c["business_id"] for c in rows[:SHORTLIST]], [source]
+    ids = [i for i in applicant_ids if i not in set(exclude_ids or [])]
     if not ids:
         raise ValueError("no applicants left to score")
     p = proposal.propose([_applicant(i, tool_context) for i in ids], budget_usd)
     previous = tool_context.state.get(PROPOSAL)
     p.version = previous["version"] + 1 if previous else 1
+    p.sources = sources + [s for i in ids for s in tool_context.state[APPLICANTS][i].get("sources", [])]
     tool_context.state[PROPOSAL] = p.model_dump()
     return p.model_dump(exclude={"nodes", "edges"})
 
@@ -83,8 +88,8 @@ def respond_to_proposal(accept: bool, tool_context: ToolContext, reason: str = "
     return {"version": p["version"], "status": status}
 
 
-def _candidates(min_exposed: int = 5, max_exposed: int = 25) -> list[dict]:
-    return bq.run(queries.CANDIDATES, min_exposed=min_exposed, max_exposed=max_exposed)
+def _candidates(min_exposed: int = 5, max_exposed: int = 25) -> tuple[list[dict], dict]:
+    return bq.run("candidates", queries.CANDIDATES, min_exposed=min_exposed, max_exposed=max_exposed)
 
 
 def _applicant(business_id: str, tool_context: ToolContext) -> scoring.Applicant:
@@ -93,29 +98,36 @@ def _applicant(business_id: str, tool_context: ToolContext) -> scoring.Applicant
     if business_id not in cache:
         cache[business_id] = _fetch(business_id)
         tool_context.state[APPLICANTS] = cache
-    return _build(business_id, **cache[business_id])
+    c = cache[business_id]
+    return _build(business_id, c["paths"], c["facts"], c["truncated"])
 
 
 def _fetch(business_id: str) -> dict:
-    paths, truncated = [], False
+    """Paths, facts and the BigQuery jobs (sources) behind them, for one applicant."""
+    paths, sources, truncated = [], [], False
     for direction in DIRECTIONS:
-        rows = bq.run(queries.cascade(direction, HOPS), id=business_id)
+        rows, source = bq.run(f"cascade-{direction}", queries.cascade(direction, HOPS), id=business_id)
+        sources.append(source)
         truncated |= len(rows) > queries.MAX_PATHS
         for row in rows[: queries.MAX_PATHS]:
             paths.append({**row, "direction": direction, "steps": bq.path_steps(row.pop("path"))})
-    facts = _facts(sorted({business_id} | {p["target_id"] for p in paths}))
+    facts, fact_sources = _facts(sorted({business_id} | {p["target_id"] for p in paths}))
     if business_id not in facts:
         raise ValueError(f"unknown business_id {business_id}")
-    return {"paths": paths, "facts": facts, "truncated": truncated}
+    sources = [{**s, "business_id": business_id} for s in sources + fact_sources]
+    return {"paths": paths, "facts": facts, "truncated": truncated, "sources": sources}
 
 
-def _facts(ids: list[str]) -> dict[str, dict]:
-    facts = {r["business_id"]: {**r, "loans": []} for r in bq.run(queries.PROFILE, ids=ids)}
-    for r in bq.run(queries.LOANS, ids=ids):
+def _facts(ids: list[str]) -> tuple[dict[str, dict], list[dict]]:
+    profile, s1 = bq.run("profile", queries.PROFILE, ids=ids)
+    loans, s2 = bq.run("loans", queries.LOANS, ids=ids)
+    footfall, s3 = bq.run("footfall", queries.FOOTFALL_WORKERS, ids=ids)
+    facts = {r["business_id"]: {**r, "loans": []} for r in profile}
+    for r in loans:
         facts[r.pop("business_id")]["loans"].append(r)
-    for r in bq.run(queries.FOOTFALL_WORKERS, ids=ids):
+    for r in footfall:
         facts[r["business_id"]]["workers_nearby"] = r["workers_nearby"]
-    return facts
+    return facts, [s1, s2, s3]
 
 
 def _build(business_id: str, paths: list[dict], facts: dict[str, dict], truncated: bool) -> scoring.Applicant:

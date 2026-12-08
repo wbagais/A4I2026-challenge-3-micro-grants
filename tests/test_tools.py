@@ -1,0 +1,55 @@
+"""propose_grants against a fake BigQuery: every proposal lists the jobs its data came from."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+tools = pytest.importorskip("agent.tools")
+
+
+def _path(*hops):
+    """hops: (id, name), intensity, (id, name), ... -> a TO_JSON(p) string."""
+    elements = []
+    for h in hops:
+        if isinstance(h, tuple):
+            elements.append({"kind": "node", "properties": {"business_id": h[0], "name": h[1]}})
+        else:
+            elements.append({"kind": "edge", "properties": {"intensity": h}})
+    return json.dumps(elements)
+
+
+def _fake_run(name, sql, **params):
+    rows = {
+        "candidates": [{"business_id": "A"}],
+        "cascade-downstream": [{"target_id": "cafe", "path": _path(("A", "Bakery"), 0.12, ("cafe", "Cafe"))}],
+        "cascade-upstream": [{"target_id": "mill", "path": _path(("mill", "Mill"), 0.2, ("A", "Bakery"))}],
+        "profile": [{"business_id": i, "name": i, "address": "1 Main St"} for i in params.get("ids", [])],
+    }.get(name, [])
+    return rows, {"query": name, "job_id": f"job_{name}", "location": "US"}
+
+
+def test_proposal_lists_its_bigquery_jobs(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _fake_run)
+    ctx = SimpleNamespace(state={})
+    tools.propose_grants(50_000, tool_context=ctx)
+    sources = ctx.state["proposal"]["sources"]
+    assert [s["job_id"] for s in sources] == [
+        "job_candidates",
+        "job_cascade-downstream",
+        "job_cascade-upstream",
+        "job_profile",
+        "job_loans",
+        "job_footfall",
+    ]
+    assert all(s["business_id"] == "A" for s in sources[1:])
+
+
+def test_revision_reuses_cached_jobs(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _fake_run)
+    ctx = SimpleNamespace(state={})
+    tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"])
+    monkeypatch.setattr(tools.bq, "run", lambda *a, **k: pytest.fail("queried BigQuery again"))
+    tools.propose_grants(30_000, tool_context=ctx, applicant_ids=["A"])
+    assert ctx.state["proposal"]["version"] == 2
+    assert ctx.state["proposal"]["sources"][0]["job_id"] == "job_cascade-downstream"
