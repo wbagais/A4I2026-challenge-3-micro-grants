@@ -6,7 +6,8 @@ whether the officer accepts or declines the proposal.
 
 ```
 agent/
-  agent.py      root_agent = GrantFlow: advisor + memo_writer   (ADK entry point)
+  agent.py      the agents and root_agent = GrantFlow(advisor, memo_writer)   (ADK entry point)
+  flow.py       GrantFlow: memo, charts, Approve / Reject card, click handling
   prompts.py    ADVISOR and MEMO instructions
   tools.py      find_candidates, trace_cascade, propose_grants, respond_to_proposal
   core/         pure logic, no I/O: scoring.py, proposal.py (Proposal schema),
@@ -22,9 +23,13 @@ How a turn runs:
 2. On a **new proposal**, `GrantFlow` (code) draws two charts as artifacts and asks **memo_writer**
    (LLM, no tools) to write the memo from a trimmed brief. Code checks the memo: every grant name
    and dollar amount must match, and no other dollar figures may appear; otherwise the code memo
-   is shown instead.
-3. **Accept / decline** (`respond_to_proposal`) writes a row to `a4i_econ.grant_decisions` first;
-   only then does the status change. Every version and decision is also kept in `history`. An
+   is shown instead. Last comes an **Approve / Reject** card for that version.
+3. **Deciding.** A click on the card comes back as a function response, and `GrantFlow` records
+   it in code (no LLM). Typing *"accept"* or *"decline because …"* goes through the advisor's
+   `respond_to_proposal`. Both call `tools.decide`, which writes a row to `a4i_econ.grant_decisions`
+   first; only then does the status change. The card does not block the chat: ADK keeps open cards
+   out of the model's history, so the officer can ask questions and click later. A card for a
+   version that is no longer open records nothing. Every version and decision is also kept in `history`. An
    accepted proposal is locked, and its memo is saved as `decision_v<n>.md`.
 
 ## Run it

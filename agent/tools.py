@@ -110,7 +110,7 @@ def propose_grants(
     matched = {k.casefold() for pair in excluded.items() for k in pair}
     p.exclude_not_found = [e for e in exclude or [] if e.strip().casefold() not in matched]
     tool_context.state[PROPOSAL] = p.model_dump()
-    _remember(tool_context, tool_context.state[PROPOSAL])
+    _remember(tool_context.state, tool_context.state[PROPOSAL])
     return _summary(p)
 
 
@@ -137,7 +137,23 @@ def _summary(p: proposal.Proposal) -> dict:
 @_tool
 def respond_to_proposal(accept: bool, tool_context: ToolContext, reason: str = "") -> dict:
     """Record the officer's decision on the latest proposal, in the session and in BigQuery."""
-    p = tool_context.state.get(PROPOSAL)
+    session_id = getattr(getattr(tool_context, "session", None), "id", "")
+    p = decide(tool_context.state, session_id, accept, reason)
+    return {
+        "version": p["version"],
+        "status": p["status"],
+        "decision_id": p["decision_id"],
+        "grants": [{"name": g["name"], "amount_usd": g["amount_usd"]} for g in p["grants"]],
+        "allocated_usd": p["allocated_usd"],
+    }
+
+
+def decide(state, session_id: str, accept: bool, reason: str = "") -> dict:
+    """Record a decision on the open proposal: BigQuery first, then session state. Returns it decided.
+
+    Shared by the advisor's tool and the Approve / Reject buttons, so there is one write path.
+    """
+    p = state.get(PROPOSAL)
     if not p:
         raise ValueError("there is no proposal yet")
     if p["status"] != "proposed":
@@ -147,7 +163,7 @@ def respond_to_proposal(accept: bool, tool_context: ToolContext, reason: str = "
         "record-decision",
         queries.RECORD_DECISION,
         decision_id=decision_id,
-        session_id=getattr(getattr(tool_context, "session", None), "id", ""),
+        session_id=session_id,
         version=p["version"],
         status=status,
         decline_reason="" if accept else reason,
@@ -163,18 +179,12 @@ def respond_to_proposal(accept: bool, tool_context: ToolContext, reason: str = "
         "decline_reason": None if accept else reason,
         "decision_id": decision_id,
     }
-    tool_context.state[PROPOSAL] = decided
-    _remember(tool_context, decided)
-    return {
-        "version": p["version"],
-        "status": status,
-        "decision_id": decision_id,
-        "grants": [{"name": g["name"], "amount_usd": g["amount_usd"]} for g in p["grants"]],
-        "allocated_usd": p["allocated_usd"],
-    }
+    state[PROPOSAL] = decided
+    _remember(state, decided)
+    return decided
 
 
-def _remember(tool_context: ToolContext, p: dict) -> None:
+def _remember(state, p: dict) -> None:
     """Append a snapshot of this version to the session history."""
     snapshot = {
         "version": p["version"],
@@ -184,7 +194,7 @@ def _remember(tool_context: ToolContext, p: dict) -> None:
         "grants": [{"name": g["name"], "amount_usd": g["amount_usd"]} for g in p["grants"]],
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
-    tool_context.state[HISTORY] = [*tool_context.state.get(HISTORY, []), snapshot]
+    state[HISTORY] = [*state.get(HISTORY, []), snapshot]
 
 
 def _candidates(min_exposed: int = 5, max_exposed: int = 25) -> tuple[list[dict], dict]:

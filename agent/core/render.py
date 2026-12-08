@@ -9,6 +9,7 @@ from .proposal import Proposal
 
 _MONEY = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)")
 
+ASK = "Use **Approve** or **Reject** below, or tell me what to change."  # last line of every memo
 FOOTER = (
     "_A grant lowers a business's chance of failing; it does not guarantee survival. Supplies edges "
     "are modeled from BEA rates, not observed trade. Jobs saved and rent arrears are not measured._"
@@ -51,7 +52,7 @@ def memo(p: Proposal) -> str:
     if p.data_gaps:
         gaps = "; ".join(_gap(gap, names, len(p.ranking)) for gap, names in p.data_gaps.items())
         lines.append(f"- Data gaps: {gaps}")
-    lines += ["", FOOTER, "", "Accept or decline? If you decline, tell me what to change."]
+    lines += ["", FOOTER, "", ASK]
     return "\n".join(lines)
 
 
@@ -128,3 +129,17 @@ def verify(text: str, p: Proposal) -> list[str]:
         if round(float(m.replace(",", ""))) not in allowed
     ]
     return problems
+
+
+def decided(p: Proposal) -> str:
+    """One line confirming the officer's decision on a proposal."""
+    if p.status != "accepted":
+        return (
+            f"Proposal v{p.version} rejected and recorded. What should change? You can exclude a business, "
+            "change the budget or the grant limits, name the applicants, or fund fewer grants."
+        )
+    funded = ", ".join(f"{g.name} (${g.amount_usd:,.0f})" for g in p.grants) or "no businesses"
+    return (
+        f"Approved proposal v{p.version}: {funded}, ${p.allocated_usd:,.0f} in total. "
+        f"Decision ID: {p.decision_id}"
+    )

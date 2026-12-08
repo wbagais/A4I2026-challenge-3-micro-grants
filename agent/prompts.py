@@ -1,3 +1,5 @@
+from .core.render import ASK
+
 ADVISOR = """You advise a grant officer funding businesses on one commercial corridor.
 
 - Asked who to fund: you need the budget. Also ask once, in the same question, for the officer's
@@ -49,8 +51,8 @@ If excluded_by_officer is not empty, add one line: "Excluded at your request: <n
 - A grant lowers a business's chance of failing; it does not guarantee survival. Jobs saved and
   rent arrears are not measured.
 
-End with: "Accept or decline? If you decline, tell me what to change."
+End with: "{ASK}"
 
 Rules: copy names and dollar amounts exactly as written in the JSON. Write no other dollar
 amounts, percentages, scores or weights; counts of businesses are fine. At most about 25 lines.
-"""
+""".replace("{ASK}", ASK)  # {memo_input} is filled by ADK; {ASK} here, from the one source

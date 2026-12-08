@@ -68,7 +68,8 @@ adk run agent      # or in the terminal; type exit to quit
 Try: *"We have $50,000, grants between $5,000 and $20,000 per business. Who should we fund?"* →
 memo and two charts (you can give a minimum, a maximum, both or neither; any limit you don't
 give uses a placeholder, which the memo labels as such) → *"Why not the runner-up?"* →
-*"Decline, exclude <name>"* → revised memo → *"Accept"* → confirmation with a decision ID.
+**Reject** (or *"Decline, exclude <name>"*) → revised memo with a new card → **Approve** → confirmation
+with a decision ID. Questions work while a card is open; the card stays clickable.
 In `adk web`, the **State** tab shows `proposal` and `history`, and the **Artifacts** tab the charts
 and the approved memo (`decision_v<n>.md`).
 

@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from core.proposal import propose
-from core.render import FOOTER, brief, memo, verify
+from core.render import ASK, FOOTER, brief, memo, verify
 from test_proposal import _seller
 from test_scoring import BAKERY, HUB, LEAF
 
@@ -15,7 +15,7 @@ def test_memo_is_short_and_asks_for_decision():
     assert "Runner-up: Wholesaler" in text and "Robust" in text and FOOTER in text
     assert "Broad reach" not in text
     assert "- Grant limits: $10,000 to $25,000 per business (placeholders, not program rules)" in text
-    assert text.endswith("Accept or decline? If you decline, tell me what to change.")
+    assert text.endswith(ASK)
 
 
 def test_unfunded_hub_is_called_out():

@@ -119,3 +119,68 @@ def test_accept_records_decision_and_archives_memo(runner):
 def test_rate_limits_are_retried():
     assert 429 in flow.MODEL.retry_options.http_status_codes
     assert flow.advisor.model is flow.MODEL and flow.memo_writer.model is flow.MODEL
+
+
+def _cards(events):
+    calls = [p.function_call for e in events if e.content for p in e.content.parts if p.function_call]
+    return [c for c in calls if c.name == "adk_request_confirmation"]
+
+
+def _click(runner, session_id, version, approved):
+    response = types.FunctionResponse(
+        id=f"decide-v{version}", name="adk_request_confirmation", response={"confirmed": approved}
+    )
+    message = types.Content(role="user", parts=[types.Part(function_response=response)])
+
+    async def go():
+        return [e async for e in runner.run_async(user_id="u", session_id=session_id, new_message=message)]
+
+    return asyncio.run(go())
+
+
+PROPOSE = [_call("propose_grants", budget_usd=50000), types.Part(text="Here is my proposal.")]
+
+
+def test_card_follows_memo_and_approve_records_in_code(runner):
+    sid = _setup(runner, [*PROPOSE, types.Part(text="It protects 3 buyers.")], GOOD_MEMO)
+    events = _turn(runner, sid, "We have $50k")
+    cards = _cards(events)
+    assert [(c.name, c.id) for c in cards] == [("adk_request_confirmation", "decide-v1")]
+    assert cards[0].args["toolConfirmation"]["hint"] == "Accept proposal v1: $20,000 to A?"
+    assert events[-1].content.parts[0].function_call  # the card comes last, after memo and charts
+
+    # A question while the card is open is answered by the advisor, and no new card appears.
+    question = _turn(runner, sid, "What does A protect?")
+    assert _texts(question) == ["It protects 3 buyers."] and not _cards(question)
+
+    texts = _texts(_click(runner, sid, 1, approved=True))  # no advisor reply is scripted: code only
+    assert texts[0].startswith("Approved proposal v1: A ($20,000), $20,000 in total. Decision ID: ")
+    assert [w["status"] for w in runner.writes] == ["accepted"]
+    keys = asyncio.run(
+        runner.artifact_service.list_artifact_keys(app_name="agent", user_id="u", session_id=sid)
+    )
+    assert "decision_v1.md" in keys
+
+
+def test_reject_records_and_asks_what_to_change(runner):
+    sid = _setup(runner, list(PROPOSE), GOOD_MEMO)
+    _turn(runner, sid, "We have $50k")
+    texts = _texts(_click(runner, sid, 1, approved=False))
+    assert texts[0].startswith("Proposal v1 rejected and recorded. What should change?")
+    assert [(w["status"], w["decline_reason"]) for w in runner.writes] == [
+        ("declined", "rejected with the button")
+    ]
+
+
+def test_stale_card_records_nothing(runner):
+    replies = [
+        *PROPOSE,
+        _call("respond_to_proposal", accept=False, reason="too few"),
+        types.Part(text="Noted."),
+    ]
+    sid = _setup(runner, replies, GOOD_MEMO)
+    _turn(runner, sid, "We have $50k")
+    _turn(runner, sid, "Decline, too few")  # typed decision: the v1 card is no longer open
+    texts = _texts(_click(runner, sid, 1, approved=True))
+    assert texts == ["Proposal v1 is no longer open (v1 is declined), so nothing was recorded."]
+    assert [w["status"] for w in runner.writes] == ["declined"]

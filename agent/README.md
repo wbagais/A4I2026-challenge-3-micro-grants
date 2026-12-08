@@ -5,5 +5,5 @@ business failed, then propose grants within your budget for you to accept or dec
 
 **Try:** *"We have $50,000. Who should we fund?"*
 
-Then ask follow-ups like *"Why not the runner-up?"* or *"What does this business protect?"*, and
-reply *"Accept"* or *"Decline, exclude …"*.
+Ask follow-ups like *"Why not the runner-up?"* or *"What does this business protect?"*, then press
+**Approve** or **Reject** under the proposal, or tell me what to change (*"Exclude …"*).
