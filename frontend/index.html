@@ -17,10 +17,6 @@
   <div id="landingView" class="fixed inset-0 z-50 flex items-center justify-center bg-cover bg-center" style="background-image: url('/sf-hero.jpg');">
     <div class="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px]"></div>
     <div class="relative z-10 max-w-2xl w-full mx-4 text-center text-white space-y-6">
-      <div class="inline-flex items-center gap-2.5 bg-white/10 border border-white/20 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide">
-        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-        San Francisco Commercial Corridor Relief
-      </div>
       <h1 class="text-5xl sm:text-6xl font-extrabold tracking-tight drop-shadow-md">
         TheBayGrant<span class="text-emerald-400">IQ</span>
       </h1>
@@ -328,12 +324,13 @@
           </td>
           <td class="p-3 align-top text-slate-700">
             <div class="font-bold ${r.funded ? 'text-emerald-800' : 'text-slate-900'} mb-1">${r.funded ? 'SELECTED ($' + r.amount + ')' : 'PASSED OVER ($0)'}</div>
-            Live response from Cloud Run ADK Agent.
+            <span class="text-[10px] font-semibold text-emerald-700 underline">Click row to view on map &rarr;</span>
           </td>
         </tr>
       `).join("");
 
       // Auto-plot the #1 recommended business on the map
+      google.maps.event.trigger(map, "resize");
       showBusinessOnMap(null, rows[0].name);
     }
 
@@ -426,49 +423,15 @@
       } catch (_) {}
     };
 
-    // Fetch live BigQuery candidates on load and render into table
+    // Verify live BigQuery connection on load (keep table empty until Agent replies)
     (async function loadLiveBQ() {
       try {
         const res = await fetch("/api/candidates");
         if (!res.ok) return;
         const data = await res.json();
         if (data.candidates && data.candidates.length) {
-          el("apiStatusBadge").textContent = "Live BigQuery (" + data.candidates.length + ")";
+          el("apiStatusBadge").textContent = "Live BigQuery + Cloud Run";
           el("apiStatusBadge").className = "font-bold text-emerald-600";
-          const tbody = el("candidateTableBody");
-          tbody.innerHTML = data.candidates.map((c, idx) => {
-            const isTop = idx === 0;
-            return `
-              <tr onclick="showBusinessOnMap('${c.business_id}', '${c.name.replace(/'/g, "\\'")}')" class="cursor-pointer ${isTop ? 'bg-emerald-50/40 ring-2 ring-inset ring-emerald-500' : 'bg-white hover:bg-slate-50/70'}">
-                <td class="p-3 align-top">
-                  <div class="text-[10px] font-extrabold uppercase ${isTop ? 'text-emerald-700' : 'text-slate-500'} mb-1">
-                    ${isTop ? 'Recommended for Funding - Top Pick' : 'Evaluated Candidate #' + (idx + 1)}
-                  </div>
-                  <div class="font-bold text-slate-900 text-xs">${c.business_id} | ${c.name}</div>
-                  <div class="text-slate-500 mb-1">${c.address || ''}</div>
-                  ${isTop ? '<span class="inline-block bg-emerald-600 text-white font-bold px-2.5 py-1 rounded-md text-[11px] shadow-sm">Top Graph Pick</span>' : ''}
-                </td>
-                <td class="p-3 align-top text-slate-700">
-                  <div class="font-bold text-slate-900 mb-1">${c.exposed_2hop} Exposed (2-Hop)</div>
-                  NAICS: ${c.naics4 || 'N/A'}<br/>
-                  Worker Footfall: ${c.worker_footfall || 0}
-                </td>
-                <td class="p-3 align-top text-slate-700">
-                  <div class="font-bold text-slate-900 mb-1">${c.sba_loans} SBA Loan(s)</div>
-                  Total: $${Number(c.total_sba || 0).toLocaleString()}<br/>
-                  Charge-Off: ${c.has_charge_off ? 'YES' : 'No'}
-                </td>
-                <td class="p-3 align-top text-slate-700">
-                  <div class="font-bold text-slate-900 mb-1">Market/Castro</div>
-                  Live BigQuery row from <code>a4i_econ.businesses</code>
-                </td>
-                <td class="p-3 align-top text-slate-700">
-                  <div class="font-bold ${isTop ? 'text-emerald-800' : 'text-slate-900'} mb-1">${isTop ? 'SELECTED' : 'EVALUATED'}</div>
-                  2-hop cascade reach: ${c.exposed_2hop} downstream businesses.
-                </td>
-              </tr>
-            `;
-          }).join("");
         }
       } catch (_) {}
     })();

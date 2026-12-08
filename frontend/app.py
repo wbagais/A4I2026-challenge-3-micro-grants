@@ -142,7 +142,8 @@ def get_cascade_by_name(biz_name: str):
       FROM GRAPH_TABLE (
         `{PROJECT_ID}.{DATASET}.LocalEconomy`
         MATCH (seed:Business)-[:Supplies]->{{1,2}}(exposed:Business)
-        WHERE LOWER(seed.name) = LOWER(@biz_name) AND seed.business_id != exposed.business_id
+        WHERE (LOWER(seed.name) = LOWER(@biz_name) OR LOWER(seed.name) LIKE CONCAT('%', LOWER(@biz_name), '%'))
+        AND seed.business_id != exposed.business_id
         COLUMNS (seed.business_id AS s_id, exposed.business_id AS e_id)
       ) g
       JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
@@ -158,7 +159,8 @@ def get_cascade_by_name(biz_name: str):
       FROM GRAPH_TABLE (
         `{PROJECT_ID}.{DATASET}.LocalEconomy`
         MATCH (sup:Business)-[:Supplies]->{{1,2}}(seed:Business)
-        WHERE LOWER(seed.name) = LOWER(@biz_name) AND seed.business_id != sup.business_id
+        WHERE (LOWER(seed.name) = LOWER(@biz_name) OR LOWER(seed.name) LIKE CONCAT('%', LOWER(@biz_name), '%'))
+        AND seed.business_id != sup.business_id
         COLUMNS (seed.business_id AS s_id, sup.business_id AS u_id)
       ) g
       JOIN `{PROJECT_ID}.{DATASET}.businesses` s ON s.business_id = g.s_id
