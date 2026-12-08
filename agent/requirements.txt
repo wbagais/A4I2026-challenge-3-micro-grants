@@ -1,0 +1,5 @@
+# What the agent needs at runtime. `adk deploy cloud_run` installs this file into the image.
+google-adk>=2.16          # agent framework; brings google-genai, google-auth, pydantic
+google-cloud-bigquery>=3.47
+mcp>=2.3                  # client for the Google-managed BigQuery MCP server
+matplotlib>=3.11          # charts

@@ -100,6 +100,34 @@ FROM a4i_econ.grant_decisions
 ORDER BY decided_at DESC
 ```
 
+## Update the Cloud Run deployment
+
+The agent runs as the Cloud Run service `micro-grant-agent` (us-central1). Redeploy from the repo
+root, on the `agent` branch, after `git pull`:
+
+```bash
+adk deploy cloud_run \
+  --project $(gcloud config get-value project) --region us-central1 \
+  --service_name micro-grant-agent --app_name agent --with_ui \
+  ./agent
+```
+
+- `--app_name agent` must stay: the frontend calls `/apps/agent/...`.
+- The image installs `agent/requirements.txt` and includes `agent/.env`, so check `cat agent/.env` first.
+- Recording decisions writes to BigQuery. If accepting fails with `Access Denied` on the live
+  service, give its service account write access:
+
+```bash
+SA=$(gcloud run services describe micro-grant-agent --region us-central1 \
+     --format='value(spec.template.spec.serviceAccountName)')
+SA=${SA:-$(gcloud projects describe $(gcloud config get-value project) \
+     --format='value(projectNumber)')-compute@developer.gserviceaccount.com}
+gcloud projects add-iam-policy-binding $(gcloud config get-value project) \
+  --member="serviceAccount:$SA" --role=roles/bigquery.dataEditor
+```
+
+Check it: open the service URL, pick `agent`, and run the example conversation.
+
 ## Troubleshooting
 
 | You see | Fix |
