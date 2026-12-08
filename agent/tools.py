@@ -61,13 +61,16 @@ def propose_grants(
     budget_usd: float,
     tool_context: ToolContext,
     applicant_ids: list[str] | None = None,
-    exclude_ids: list[str] | None = None,
+    exclude: list[str] | None = None,
     min_grant_usd: float | None = None,
     max_grant_usd: float | None = None,
     max_grants: int | None = None,
     new_round: bool = False,
 ) -> dict:
     """Propose grants within the budget. Without applicant_ids, uses the top candidates.
+
+    exclude: businesses never to fund, by name or business_id as the officer said them. Excluded
+    candidates are replaced by the next ones on the list.
 
     min_grant_usd and max_grant_usd are the officer's limits per business; any not given uses a
     placeholder, which the memo labels as such. max_grants caps how many businesses are funded. new_round must be true to
@@ -79,17 +82,33 @@ def propose_grants(
     previous = tool_context.state.get(PROPOSAL)
     if previous and previous["status"] == "accepted" and not new_round:
         raise ValueError(f"v{previous['version']} was accepted; ask the officer before starting a new round")
+    wanted_out = {e.strip().casefold() for e in exclude or []}
+    excluded: dict[str, str] = {}  # business_id -> name, of applicants the officer excluded
+
+    def keep(business_id: str, name: str) -> bool:
+        if {business_id.casefold(), name.casefold()} & wanted_out:
+            excluded[business_id] = name
+            return False
+        return True
+
     sources = []
     if not applicant_ids:
         rows, source = _candidates()
-        applicant_ids, sources = [c["business_id"] for c in rows[:SHORTLIST]], [source]
-    ids = [i for i in applicant_ids if i not in set(exclude_ids or [])]
-    if not ids:
+        kept = [r for r in rows if keep(r["business_id"], r.get("name") or "")]
+        applicant_ids, sources = [r["business_id"] for r in kept[:SHORTLIST]], [source]
+    applicants = [
+        a for a in (_applicant(i, tool_context) for i in applicant_ids) if keep(a.business_id, a.name)
+    ]
+    if not applicants:
         raise ValueError("no applicants left to score")
-    applicants = [_applicant(i, tool_context) for i in ids]
     p = proposal.propose(applicants, budget_usd, limits, max_grants=max_grants)
     p.version = previous["version"] + 1 if previous else 1
-    p.sources = sources + [s for i in ids for s in tool_context.state[APPLICANTS][i].get("sources", [])]
+    p.excluded = list(dict.fromkeys(excluded.values()))
+    p.sources = sources + [
+        s for a in applicants for s in tool_context.state[APPLICANTS][a.business_id].get("sources", [])
+    ]
+    matched = {k.casefold() for pair in excluded.items() for k in pair}
+    p.exclude_not_found = [e for e in exclude or [] if e.strip().casefold() not in matched]
     tool_context.state[PROPOSAL] = p.model_dump()
     _remember(tool_context, tool_context.state[PROPOSAL])
     return p.model_dump(exclude={"nodes", "edges"})

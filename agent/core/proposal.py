@@ -114,6 +114,8 @@ class Proposal(BaseModel):
     robust: bool
     assumptions: list[str]
     data_gaps: dict[str, list[str]]  # gap -> names of applicants it affects
+    excluded: list[str] = []  # names the officer excluded; never funded
+    exclude_not_found: list[str] = []  # exclusions that matched no candidate or applicant
     sources: list[dict] = []  # the database queries behind this proposal: query, job_id, location, ...
 
 

@@ -106,3 +106,32 @@ def test_officer_can_give_one_both_or_no_limits(monkeypatch):
     assert both["grants"][0]["amount_usd"] == 8_000
     none = tools.propose_grants(50_000, tool_context=SimpleNamespace(state={}))
     assert none["limits"]["max_usd"] == 25_000 and not none["limits"]["max_from_officer"]
+
+
+def _two_candidates(name, sql, **params):
+    if name == "candidates":
+        return [{"business_id": "A", "name": "The Castro"}, {"business_id": "B", "name": "Hedwig25"}], {
+            "query": name,
+            "job_id": "job_candidates",
+            "location": "US",
+        }
+    return _fake_run(name, sql, **params)
+
+
+def test_exclude_by_name_uses_the_next_candidate(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _two_candidates)
+    p = tools.propose_grants(
+        50_000, tool_context=SimpleNamespace(state={}), exclude=["the castro", "Nowhere Cafe"]
+    )
+    assert [r["business_id"] for r in p["ranking"]] == ["B"]
+    assert p["excluded"] == ["The Castro"]
+    assert p["exclude_not_found"] == ["Nowhere Cafe"]
+
+
+def test_exclude_named_applicant_by_id(monkeypatch):
+    monkeypatch.setattr(tools.bq, "run", _fake_run)
+    ctx = SimpleNamespace(state={})
+    assert (
+        "no applicants left"
+        in tools.propose_grants(50_000, tool_context=ctx, applicant_ids=["A"], exclude=["A"])["error"]
+    )

@@ -39,6 +39,8 @@ def memo(p: Proposal) -> str:
         lines.append(f"- Runner-up: {p.runner_up.name}{close}, behind on {p.runner_up.why_not}")
     if hubs := _hubs(p):
         lines.append(f"- Broad reach, not funded: {hubs}")
+    if p.excluded:
+        lines.append(f"- Excluded at your request: {', '.join(p.excluded)}")
     flips = ", ".join(s.assumption for s in p.sensitivity if s.changes_top)
     lines.append(
         f"- Not robust: top pick changes with the {flips} weight"
@@ -97,6 +99,7 @@ def brief(p: Proposal, previous: dict | None = None) -> dict:
             for r in p.ranking
             if r["business_id"] not in grants
         ],
+        "excluded_by_officer": p.excluded,
         "runner_up": p.runner_up and {"name": p.runner_up.name, "close_call": p.runner_up.close_call},
         "note": p.reason,
         "robust": p.robust,

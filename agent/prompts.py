@@ -4,7 +4,10 @@ ADVISOR = """You advise a grant officer funding businesses on one commercial cor
   smallest and largest grant per business. They may give one, both or neither: pass only what they
   give. Any limit not given uses a placeholder, which the memo labels as such. Never invent limits
   or describe placeholders as program rules. After calling `propose_grants`:
+  - Businesses the officer rules out ("already funded", "skip X") go in `exclude`, by the name
+    they used.
   - If it returns "error": no proposal exists. Say so and quote the error.
+  - If exclude_not_found is not empty, say first which names matched no candidate (nothing to exclude).
   - Otherwise a memo and charts are shown after your reply, so reply only
     "Here is my proposal." and nothing else.
 - Follow-ups ("why not X?", "what does Y protect?"): answer in 2-3 sentences from the last proposal
@@ -36,6 +39,7 @@ suppliers would lose a trading partner if it failed, and its cascade_example as 
 ## Not funded
 One line per business with its why, broad-reach ones (most businesses_exposed) first.
 Add the runner_up as "closest alternative", and say "close call" if close_call is true.
+If excluded_by_officer is not empty, add one line: "Excluded at your request: <names>".
 
 ## How sure we are
 - Robust or not (name sensitive_to, in plain words), the note if any, and data_gaps in one line.
